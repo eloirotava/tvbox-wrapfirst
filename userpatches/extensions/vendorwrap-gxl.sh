@@ -6,7 +6,7 @@
 #   ssvwrap  iComm SSV6051/SSV6256 Wi-Fi
 # Enable with ENABLE_EXTENSIONS=vendorwrap-gxl
 
-declare -g VW_AMVDEC_COMMIT="2770a52468bfd197a1fa2b05ddfa07e3faa9256f"
+declare -g VW_AMVDEC_COMMIT="545c9e8b607e0a5596e8a0c231b493c1950e7066"
 declare -g VW_MALI_COMMIT="177cbfb2b1f86a6a4eac9f0bb142aa6d972150d9"
 declare -g VW_SSVWRAP_COMMIT="24fd5717052a602cd0d2edae335d4e9f3d462c32"
 # video_ucode.bin (Amlogic, proprietary) is installed by the VPU package:
