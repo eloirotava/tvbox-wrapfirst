@@ -42,7 +42,7 @@ jobs:
         run: |
           curl -fsSL -o hdr.deb "$HEADERS_URL"
           # its postinst builds the host tools (fixdep, modpost) the Armbian way
-          dpkg -i hdr.deb
+          apt-get install -y -qq ./hdr.deb
           H=$(dpkg -L $(dpkg-deb -f hdr.deb Package) | grep -E '^/usr/src/linux-headers-[^/]+$' | head -1)
           echo "KDIR=$H" >> $GITHUB_ENV
           KREL=$(cat $H/include/config/kernel.release)
