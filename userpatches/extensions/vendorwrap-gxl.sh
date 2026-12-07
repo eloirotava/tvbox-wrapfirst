@@ -9,10 +9,8 @@
 declare -g VW_AMVDEC_COMMIT="2770a52468bfd197a1fa2b05ddfa07e3faa9256f"
 declare -g VW_MALI_COMMIT="177cbfb2b1f86a6a4eac9f0bb142aa6d972150d9"
 declare -g VW_SSVWRAP_COMMIT="24fd5717052a602cd0d2edae335d4e9f3d462c32"
-# Amlogic decoder firmware (proprietary), from the CoreELEC tree the wrapper's
-# vendor/ sources come from; same file as on the reference box.
-declare -g VW_UCODE_URL="https://raw.githubusercontent.com/CoreELEC/media_modules-aml/59a6526d4de7b005759dad4fa181456b4916cd82/firmware/video_ucode.bin"
-declare -g VW_UCODE_SHA256="9d87cea2b474a00dc2cd42cc7dd32af4b0cd5b0144ed7b444a295afc1359a501"
+# video_ucode.bin (Amlogic, proprietary) is installed by the VPU package:
+# CoreELEC/media_modules-aml 59a6526d firmware/video_ucode.bin, sha256 9d87cea2...
 declare -g VW_GXL_DTB="meson-gxl-s905x-p212"
 
 function vw_gxl_fetch() {
@@ -48,37 +46,24 @@ function pre_package_kernel_image__vendorwrap_gxl_modules() {
 	run_host_command_logged depmod -b "${tmp_kernel_install_dirs[INSTALL_MOD_PATH]}" "${kernel_version_family}"
 }
 
+# Base image: no vendor driver active (the box boots from eMMC, mainline).
+# The wrappers are in the kernel package (so they always match it) but stay
+# off; their optional .deb packages (tvbox-setup) remove the line below and
+# add the rest: amvdec dtb + video_ucode.bin, libmali, Wi-Fi.
 function post_family_tweaks__vendorwrap_gxl_config() {
-	cat > "${SDCARD}/etc/modprobe.d/vendorwrap.conf" <<- 'EOF'
-		# vendor drivers (tvbox-wrapfirst) instead of the mainline ones
-		blacklist meson_vdec
-		softdep amvdec_ports pre: amvdec_mh264_v4l amvdec_h265_v4l amvdec_vp9_v4l
-		blacklist ssv6051
-		blacklist ssv6xxx
-		blacklist ssv6x5x
-		# mali.ko (vendor GPU) is built but not loaded: it needs libmali, not shipped yet; lima stays
+	cat > "${SDCARD}/etc/modprobe.d/vendorwrap.conf" <<- 'EOF2'
+		# tvbox-wrapfirst: built for this kernel, off in the base image (enabled by their packages)
+		blacklist ssvwrap
 		blacklist mali
-		options mali vw_gpu_hz=400000000
-	EOF
-	printf '%s\n' amvdec_ports > "${SDCARD}/etc/modules-load.d/vendorwrap.conf"
-
-	declare fw="${SDCARD}/lib/firmware/video/video_ucode.bin"
-	run_host_command_logged mkdir -p "$(dirname "${fw}")"
-	run_host_command_logged curl -fsSL -o "${fw}" "${VW_UCODE_URL}"
-	echo "${VW_UCODE_SHA256}  ${fw}" | sha256sum -c - || exit_with_error "vendorwrap-gxl: video_ucode.bin checksum"
+	EOF2
+	# amvdec overlay kept for its package (needs the vendor DT nodes: inert without it)
+	declare dts="${SRC}/cache/vendorwrap-gxl/gxl-amvdec.dts"
+	if [[ -f "${dts}" ]]; then
+		run_host_command_logged mkdir -p "${SDCARD}/usr/share/tvbox-wrapfirst"
+		run_host_command_logged dtc -@ -q -I dts -O dtb -o "${SDCARD}/usr/share/tvbox-wrapfirst/gxl-amvdec.dtbo" "${dts}"
+	fi
 }
 
-# P212 dtb + amvdec overlay (disables mainline vdec, adds the vendor nodes and
-# a CMA pool for codec_mm), merged into a new dtb that extlinux points at.
-function pre_umount_final_image__vendorwrap_gxl_dtb() {
-	declare base dts="${SRC}/cache/vendorwrap-gxl/gxl-amvdec.dts" ext="${MOUNT}/boot/extlinux/extlinux.conf"
-	base="$(ls "${MOUNT}"/boot/dtb*/amlogic/${VW_GXL_DTB}.dtb 2> /dev/null | head -1)"
-	[[ -n "${base}" && -f "${dts}" ]] || exit_with_error "vendorwrap-gxl: ${VW_GXL_DTB}.dtb or gxl-amvdec.dts missing"
-	run_host_command_logged dtc -@ -q -I dts -O dtb -o "${SRC}/cache/vendorwrap-gxl/gxl-amvdec.dtbo" "${dts}"
-	run_host_command_logged fdtoverlay -i "${base}" -o "$(dirname "${base}")/${VW_GXL_DTB}-amvdec.dtb" "${SRC}/cache/vendorwrap-gxl/gxl-amvdec.dtbo"
-	if [[ -f "${ext}" ]]; then
-		sed -i "s|${VW_GXL_DTB}\.dtb|${VW_GXL_DTB}-amvdec.dtb|" "${ext}"
-		display_alert "extlinux" "$(grep -E '^\s*fdt' "${ext}")" "info"
-	fi
+function pre_umount_final_image__vendorwrap_gxl_hold() {
 	run_host_command_logged chroot "${MOUNT}" apt-mark hold linux-image-edge-meson64 linux-dtb-edge-meson64
 }

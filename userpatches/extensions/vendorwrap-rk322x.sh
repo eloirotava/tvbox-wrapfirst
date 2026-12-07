@@ -52,33 +52,28 @@ function pre_package_kernel_image__vendorwrap_rk322x_modules() {
 	run_host_command_logged depmod -b "${tmp_kernel_install_dirs[INSTALL_MOD_PATH]}" "${kernel_version_family}"
 }
 
-# Configuration as on the reference box: vendor drivers instead of the
-# mainline ones; the MPP needs its DT overlay; rknandw in the initramfs so a
-# NAND root can be used later.
+# Base image: only the NAND is active (rknandw, in the initramfs, so the
+# installer and a NAND root work). The other wrappers are in the kernel
+# package (so they always match it) but stay off; the optional .deb packages
+# (tvbox-setup) remove their line below and do the rest (overlay, firmware,
+# userspace).
 function post_family_tweaks__vendorwrap_rk322x_config() {
 	cat > "${SDCARD}/etc/modprobe.d/vendorwrap.conf" <<- 'EOF'
-		# vendor drivers (tvbox-wrapfirst) instead of the mainline ones
-		blacklist hantro_vpu
-		blacklist rockchip_vdec
-		blacklist ssv6051
-		blacklist ssv6xxx
-		blacklist ssv6x5x
+		# tvbox-wrapfirst base: NAND through the vendor driver (rknandw)
 		blacklist rknand
-		# mali.ko (vendor GPU) is built but not loaded: it needs libmali, not shipped yet; lima stays
+		# built for this kernel, off in the base image (enabled by their packages)
+		blacklist ssvwrap
 		blacklist mali
-		options mali vw_gpu_hz=300000000
+		blacklist rkmppw
 	EOF
-	printf "%s\n" rkmppw > "${SDCARD}/etc/modules-load.d/vendorwrap.conf"
 	grep -qx rknandw "${SDCARD}/etc/initramfs-tools/modules" 2> /dev/null ||
 		echo rknandw >> "${SDCARD}/etc/initramfs-tools/modules"
 
-	# DT overlay for the MPP, compiled here and enabled as a user overlay
+	# MPP overlay kept for its package, not enabled
 	declare dts="${SRC}/cache/vendorwrap-rk322x/rk3229-mpp.dts"
 	if [[ -f "${dts}" ]]; then
-		run_host_command_logged mkdir -p "${SDCARD}/boot/overlay-user"
-		run_host_command_logged dtc -@ -q -I dts -O dtb -o "${SDCARD}/boot/overlay-user/rk3229-mpp.dtbo" "${dts}"
-	else
-		display_alert "vendorwrap-rk322x" "rk3229-mpp.dts missing (kernel cached?), MPP overlay not added" "wrn"
+		run_host_command_logged mkdir -p "${SDCARD}/usr/share/tvbox-wrapfirst"
+		run_host_command_logged dtc -@ -q -I dts -O dtb -o "${SDCARD}/usr/share/tvbox-wrapfirst/rk3229-mpp.dtbo" "${dts}"
 	fi
 }
 
@@ -100,14 +95,14 @@ function pre_umount_final_image__vendorwrap_rk322x_boot() {
 	run_host_command_logged python3 "${gen}" "${dtb}" "${SRC}/cache/vendorwrap-rk322x/nand-vendor.dts"
 	run_host_command_logged dtc -@ -q -I dts -O dtb -o "${ov}/nand-vendor.dtbo" "${SRC}/cache/vendorwrap-rk322x/nand-vendor.dts"
 	overlays="nand-vendor"
-	[[ -f "${ov}/rk3229-mpp.dtbo" ]] && overlays="${overlays} rk3229-mpp"
+	# (rk3229-mpp is enabled by its package)
 
 	if grep -q '^user_overlays=' "${env}"; then
 		sed -i "s/^user_overlays=\(.*\)/user_overlays=\1 ${overlays}/" "${env}"
 	else
 		echo "user_overlays=${overlays}" >> "${env}"
 	fi
-	# larger atomic DMA pool, as on the reference box (vendor drivers)
+	# larger atomic DMA pool, as on the reference box (rknandw)
 	if grep -q '^extraargs=' "${env}"; then
 		grep -q 'coherent_pool=' "${env}" || sed -i 's/^extraargs=\(.*\)/extraargs=\1 coherent_pool=2M/' "${env}"
 	else
