@@ -74,6 +74,7 @@ jobs:
         run: |
           ./compile.sh \
             BOARD=aml-s805-mxq \
+            ENABLE_EXTENSIONS=tvbox-minimal \
             BRANCH=edge \
             RELEASE=trixie \
             BUILD_MINIMAL=yes \
