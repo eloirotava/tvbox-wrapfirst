@@ -18,7 +18,7 @@ env:
   RKMPP_COMMIT: 0b36251a8aad063d6fa4530c3550b53ed18e512a
   MALI_COMMIT: c045fb37ff072f8980efaf1a82ebf5a57f590c51
   # Wi-Fi: ssvwrap (iComm 6051 + 6256 originals in one .ko), firmware from /lib/firmware
-  SSVWRAP_COMMIT: ca75f9ec29b9ce23601950a32b81e3cddb908d5c
+  SSVWRAP_COMMIT: c918aa7b7d500f02f163ece44f9d82a776fd24f9
   KMAKE: ARCH=arm CROSS_COMPILE=arm-linux-gnueabihf-
 
 jobs:

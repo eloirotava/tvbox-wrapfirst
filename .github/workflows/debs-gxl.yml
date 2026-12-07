@@ -1,34 +1,32 @@
-name: S905W/S905X driver packages (Armbian edge meson64)
+name: S905W/S905X driver packages (against an S905W image build)
 
-# Builds the vendor wrappers against the headers of one exact Armbian kernel
-# package and packs them as tvbox-gxl-drivers_<kernel>.deb. The module only
-# loads on that kernel, so the package depends on that exact linux-image.
+# Step 2: the vendor wrappers built against the linux-headers that an
+# S905W/S905X image build (build-gxl.yml) produced, so they match that kernel
+# exactly. Native arm64 build in Debian trixie (same gcc 14 as the kernel).
 on:
   workflow_dispatch:
     inputs:
-      headers_url:
-        description: "linux-headers-edge-meson64 .deb (apt.armbian.com)"
-        default: "https://apt.armbian.com/pool/main/l/linux-headers-edge-meson64/linux-headers-edge-meson64_26.11.4_arm64__7.3.6-S1a03-D7c7d-P7578-C3173-H7b69-HKff8b-Ve377-Bdf9b-CVEfee3-R448a.deb"
-  push:
-    paths:
-      - ".github/workflows/debs-gxl.yml"
-      - "packages/gxl/**"
+      image_run:
+        description: "run id of the build-gxl.yml run whose headers to use"
+        required: true
 
 permissions:
   contents: read
+  actions: read
 
 env:
-  HEADERS_URL: ${{ inputs.headers_url || 'https://apt.armbian.com/pool/main/l/linux-headers-edge-meson64/linux-headers-edge-meson64_26.11.4_arm64__7.3.6-S1a03-D7c7d-P7578-C3173-H7b69-HKff8b-Ve377-Bdf9b-CVEfee3-R448a.deb' }}
+  # video: amports/amvdec, video_ucode.bin embedded in firmware.ko (UCODE=)
   AMVDEC_COMMIT: 285c771c63e639b4ef3bd680cfd363e0a8df8a4f
-  MALI_COMMIT: 177cbfb2b1f86a6a4eac9f0bb142aa6d972150d9
-  SSVWRAP_COMMIT: 24fd5717052a602cd0d2edae335d4e9f3d462c32
   UCODE_URL: https://raw.githubusercontent.com/CoreELEC/media_modules-aml/59a6526d4de7b005759dad4fa181456b4916cd82/firmware/video_ucode.bin
   UCODE_SHA256: 9d87cea2b474a00dc2cd42cc7dd32af4b0cd5b0144ed7b444a295afc1359a501
+  MALI_COMMIT: c045fb37ff072f8980efaf1a82ebf5a57f590c51
+  # Wi-Fi: ssvwrap (iComm 6051 + 6256 originals in one .ko), firmware embedded
+  SSVWRAP_COMMIT: c918aa7b7d500f02f163ece44f9d82a776fd24f9
+  KMAKE: ARCH=arm64 CROSS_COMPILE=
 
 jobs:
   build:
     runs-on: ubuntu-24.04-arm
-    # same distribution and gcc (Debian trixie, 14.2) as Armbian's kernel
     container: debian:trixie
     timeout-minutes: 60
     steps:
@@ -36,58 +34,90 @@ jobs:
         run: |
           apt-get update -qq
           apt-get install -y -qq --no-install-recommends build-essential bc bison flex libssl-dev libelf-dev \
-            device-tree-compiler zstd xz-utils kmod git curl ca-certificates file
+            device-tree-compiler kmod git curl ca-certificates file python3 pahole cpio xz-utils zstd
       - uses: actions/checkout@v4
-      - name: Kernel headers (exact Armbian package, installed as on a box)
+      - uses: actions/download-artifact@v4
+        with:
+          name: aml-s9xx-box-edge-trixie-minimal
+          run-id: ${{ inputs.image_run }}
+          github-token: ${{ github.token }}
+          path: image
+      - name: Kernel headers of that build (host tools prepared)
         run: |
-          curl -fsSL -o hdr.deb "$HEADERS_URL"
-          # its postinst builds the host tools (fixdep, modpost) the Armbian way
-          apt-get install -y -qq ./hdr.deb
-          H=$(dpkg -L $(dpkg-deb -f hdr.deb Package) | grep -E '^/usr/src/linux-headers-[^/]+$' | head -1)
-          echo "KDIR=$H" >> $GITHUB_ENV
+          ls image
+          HDR=$(ls image/linux-headers-*.deb)
+          IMG=$(ls image/linux-image-*.deb)
+          dpkg-deb -x $HDR hdr
+          H=$(ls -d $PWD/hdr/usr/src/linux-headers-*)
           KREL=$(cat $H/include/config/kernel.release)
+          echo "KDIR=$H" >> $GITHUB_ENV
           echo "KREL=$KREL" >> $GITHUB_ENV
+          echo "IMGPKG=$(dpkg-deb -f $IMG Package)" >> $GITHUB_ENV
+          echo "IMGVER=$(dpkg-deb -f $IMG Version)" >> $GITHUB_ENV
+          DTBPKG=$(dpkg-deb -f $(ls image/linux-dtb-*.deb) Package)
+          echo "DTBPKG=$DTBPKG" >> $GITHUB_ENV
+          # amvdec-wrapper's CMA glue needs mm/cma.h, which the headers
+          # package does not carry: take it from the same kernel version
+          V=$(echo $KREL | cut -d- -f1)
+          mkdir -p $H/mm
+          curl -fsSL -o $H/mm/cma.h "https://raw.githubusercontent.com/gregkh/linux/v$V/mm/cma.h"
+          cd $H
+          # same steps as the package's postinst
+          make $KMAKE olddefconfig
+          make $KMAKE -j$(nproc) scripts
+          make $KMAKE -j$(nproc) M=scripts/mod
+          [ -f include/generated/.armbian-build.tar.gz ] && tar -xzf include/generated/.armbian-build.tar.gz || true
           echo "kernel: $KREL"
-          ls -la $H/scripts/mod/modpost $H/scripts/basic/fixdep
       - name: Build wrappers
         run: |
           set -x
-          mkdir -p ko
-          git clone -q https://github.com/eloirotava/amvdec-wrapper w-amvdec && git -C w-amvdec checkout -q $AMVDEC_COMMIT
-          make -C w-amvdec KDIR=$KDIR ARCH=arm64 CROSS_COMPILE=
-          for k in $(find w-amvdec/build/infra w-amvdec/build/media -name '*.ko'); do strip --strip-debug -o ko/$(basename $k) $k; done
-          git clone -q https://github.com/eloirotava/mali-utgard-wrapper w-mali && git -C w-mali checkout -q $MALI_COMMIT
-          make -C w-mali KDIR=$KDIR ARCH=arm64 CROSS_COMPILE=
-          strip --strip-debug -o ko/mali.ko w-mali/build/mali.ko
-          git clone -q https://github.com/eloirotava/ssvwrap w-ssv && git -C w-ssv checkout -q $SSVWRAP_COMMIT
-          make -C w-ssv KDIR=$KDIR ARCH=arm64 CROSS_COMPILE= MINIMO=1
-          cp $(ls w-ssv/out/*/mod/ssvwrap-s.ko | head -1) ko/ssvwrap.ko
-          ls -la ko
-          for k in ko/*.ko; do modinfo -F vermagic $k | grep -q "^$KREL " || { echo "vermagic errado: $k"; exit 1; }; done
+          mkdir -p ko dtbo
+          get() { git clone -q https://github.com/eloirotava/$1 w-$1 && git -C w-$1 checkout -q $2; }
+          get amvdec-wrapper $AMVDEC_COMMIT
+          curl -fsSL -o video_ucode.bin "$UCODE_URL"
+          echo "$UCODE_SHA256  video_ucode.bin" | sha256sum -c -
+          make -C w-amvdec-wrapper KDIR=$KDIR $KMAKE UCODE=$PWD/video_ucode.bin
+          dtc -@ -q -I dts -O dtb -o dtbo/gxl-amvdec.dtbo w-amvdec-wrapper/dts/gxl-amvdec.dts
+          get mali-utgard-wrapper $MALI_COMMIT
+          make -C w-mali-utgard-wrapper KDIR=$KDIR $KMAKE
+          get ssvwrap $SSVWRAP_COMMIT
+          git clone -q https://github.com/eloirotava/ssv6051-wrapper ssv6051-wrapper
+          git clone -q https://github.com/eloirotava/ssv6x5x-wrapper ssv6x5x-wrapper
+          git -C ssv6051-wrapper checkout -q 96fbc43
+          git -C ssv6x5x-wrapper checkout -q 22e9a99
+          mkdir -p ssvfw
+          cp ssv6051-wrapper/vendor/firmware/ssv6051-sw.bin ssv6051-wrapper/config/ssv6051-wifi.cfg \
+             ssv6x5x-wrapper/vendor/image/ssv6x5x-sw.bin ssv6x5x-wrapper/config/ssv6x5x-wifi.cfg ssvfw/
+          (cd ssvfw && sha256sum -c $GITHUB_WORKSPACE/packages/ssvfw.sha256)
+          make -C w-ssvwrap KDIR=$KDIR $KMAKE MINIMO=1 EMBUTIR=1 FWDIR=$PWD/ssvfw SRC51=$PWD/ssv6051-wrapper SRC65=$PWD/ssv6x5x-wrapper
+          for k in $(find w-amvdec-wrapper/build/infra w-amvdec-wrapper/build/media -name '*.ko') w-mali-utgard-wrapper/build/mali.ko $(ls w-ssvwrap/out/*/mod/ssvwrap-s.ko | head -1); do
+            n=$(basename $k); [ "$n" = ssvwrap-s.ko ] && n=ssvwrap.ko
+            strip --strip-debug -o ko/$n $k
+          done
+          ls -la ko dtbo
+          for k in ko/*.ko; do modinfo -F vermagic $k | grep -q "^$KREL " || { echo "wrong vermagic: $k"; exit 1; }; done
       - name: Package
         run: |
-          V=$(echo $KREL | cut -d- -f1)
           P=pkg
-          mkdir -p $P/DEBIAN $P/lib/modules/$KREL/extra $P/lib/firmware/video $P/etc/modprobe.d $P/usr/share/tvbox-wrapfirst
+          V=$(echo $KREL | cut -d- -f1)
+          mkdir -p $P/DEBIAN $P/lib/modules/$KREL/extra $P/etc/modprobe.d $P/usr/share/tvbox-wrapfirst
           cp ko/*.ko $P/lib/modules/$KREL/extra/
-          curl -fsSL -o $P/lib/firmware/video/video_ucode.bin "$UCODE_URL"
-          echo "$UCODE_SHA256  $P/lib/firmware/video/video_ucode.bin" | sha256sum -c -
-          dtc -@ -q -I dts -O dtb -o $P/usr/share/tvbox-wrapfirst/gxl-amvdec.dtbo w-amvdec/dts/gxl-amvdec.dts
+          cp dtbo/gxl-amvdec.dtbo $P/usr/share/tvbox-wrapfirst/
           cp packages/gxl/vendorwrap.conf $P/etc/modprobe.d/tvbox-gxl.conf
           install -m 0755 packages/gxl/postinst $P/DEBIAN/postinst
-          IMG=$(dpkg-deb -f hdr.deb Version)
           cat > $P/DEBIAN/control <<EOF
           Package: tvbox-gxl-drivers
-          Version: ${V}+${IMG}
+          Version: ${V}+${IMGVER}
           Architecture: arm64
           Maintainer: tvbox-wrapfirst
-          Depends: linux-image-edge-meson64 (= ${IMG}), linux-dtb-edge-meson64 (= ${IMG}), device-tree-compiler
-          Description: Vendor drivers wrapped for Amlogic S905W/S905X on Armbian edge ${KREL}
-           amvdec (Amlogic VPU, V4L2 M2M H.264/HEVC/VP9) + video_ucode.bin, ssvwrap
-           (SSV6051/SSV6256 Wi-Fi), mali (Utgard r7p0 kernel side, off until libmali).
+          Depends: ${IMGPKG} (= ${IMGVER}), ${DTBPKG} (= ${IMGVER}), device-tree-compiler
+          Description: Vendor drivers wrapped for Amlogic S905W/S905X on ${KREL}
+           amvdec (Amlogic VPU, V4L2 M2M H.264/HEVC/VP9, video_ucode.bin embedded),
+           ssvwrap Wi-Fi (SSV6051 + SSV6256, firmware embedded) and Mali-450
+           (r7p0 kernel side, off until libmali), built against the exact kernel.
           EOF
           sed -i 's/^          //' $P/DEBIAN/control
-          dpkg-deb --root-owner-group -b $P tvbox-gxl-drivers_${V}+${IMG}_arm64.deb
+          dpkg-deb --root-owner-group -b $P tvbox-gxl-drivers_${V}+${IMGVER}_arm64.deb
           dpkg-deb -I tvbox-gxl-drivers_*.deb
           dpkg-deb -c tvbox-gxl-drivers_*.deb
       - uses: actions/upload-artifact@v4
