@@ -74,18 +74,18 @@ function pre_package_kernel_image__mxq_extra_modules() {
 	run_host_command_logged depmod -b "${tmp_kernel_install_dirs[INSTALL_MOD_PATH]}" "${kernel_version_family}"
 }
 
-# The NAND installer (grava-do-sd), in the rootfs.
+# The NAND installer (nand-install), in the rootfs.
 function post_family_tweaks__mxq_nand_kit_and_firmware() {
 	declare kit="${USERPATCHES_PATH}/packages/bsp/aml-s805-mxq"
 	# binaries are not in git: fetched by sha256 from blobs.lst
 	run_host_command_logged sh "${USERPATCHES_PATH}/fetch-blobs.sh" "${kit}"
-	run_host_command_logged install -D -m 0755 "${kit}/nand/grava-do-sd" "${SDCARD}/usr/local/sbin/grava-do-sd"
+	run_host_command_logged install -D -m 0755 "${kit}/nand/nand-install" "${SDCARD}/usr/local/sbin/nand-install"
 	run_host_command_logged install -D -m 0755 "${kit}/nand/pack-bootimg.py" "${SDCARD}/usr/local/lib/mxq-nand/pack-bootimg.py"
 	run_host_command_logged install -D -m 0644 "${kit}/nand/initrd-mini-base.img" "${SDCARD}/usr/local/lib/mxq-nand/initrd-mini-base.img"
 	# amlnf binds to the NAND node of the -nand dtbs. Loaded on its own it
 	# would come up readonly=1, and the vendor FTL cannot open an already
 	# written partition read-only: it takes the refused writes for failing
-	# blocks and brings the box down. grava-do-sd loads it by name, with
+	# blocks and brings the box down. nand-install loads it by name, with
 	# readonly=0, which a blacklist does not prevent.
 	echo "blacklist amlnf" > "${SDCARD}/etc/modprobe.d/amlnf.conf"
 	# meson-mx-sdio is a module on edge (to be able to work on it in place);
@@ -104,7 +104,7 @@ function post_family_tweaks__mxq_nand_kit_and_firmware() {
 }
 
 # Booting from the SD card, use the NAND dtb on edge: it keeps the card slot
-# and adds the NAND controller, so grava-do-sd can reach the NAND.
+# and adds the NAND controller, so nand-install can reach the NAND.
 function pre_umount_final_image__mxq_sd_boots_nand_dtb() {
 	[[ "${BRANCH}" == "edge" ]] || return 0
 	# plain sed: run_host_command_logged joins its arguments into a shell line,
