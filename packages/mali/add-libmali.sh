@@ -35,7 +35,8 @@ for i in range(phnum):
         print("PT_GNU_STACK flags", hex(f), "->", hex(f & ~1))
 open(p, "wb").write(b)
 EOF
-NAMES="libEGL.so.1 libGLESv2.so.2 libgbm.so.1"
+# versioned names (programs) and the unversioned ones libmali dlopens itself
+NAMES="libEGL.so.1 libGLESv2.so.2 libgbm.so.1 libGLESv1_CM.so.1 libMali.so libEGL.so libGLESv2.so libGLESv1_CM.so libgbm.so"
 for l in $NAMES; do ln -sf mali/libmali.so "$P$L/$l"; done
 install -m 0644 "$(dirname "$0")/60-mali.rules" "$P/usr/lib/udev/rules.d/60-mali.rules"
 
