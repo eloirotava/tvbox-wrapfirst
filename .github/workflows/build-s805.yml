@@ -1,0 +1,104 @@
+name: S805 MXQ image (edge 7.3, meson8b patch set)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "userpatches/config/boards/aml-s805-mxq.tvb"
+      - "userpatches/kernel/archive/meson-7.3/**"
+      - "userpatches/linux-meson-edge.config"
+      - ".github/workflows/build-s805.yml"
+
+concurrency:
+  group: build-s805-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # armbian/build, untouched, at a pinned revision (bump on purpose)
+  ARMBIAN_REPO: https://github.com/armbian/build
+  ARMBIAN_COMMIT: 05cb2c327a4f112605063c70f4fd55e1b6798ec5
+
+jobs:
+  image:
+    name: aml-s805-mxq / edge / trixie minimal
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /usr/local/share/boost /usr/lib/jvm /opt/hostedtoolcache \
+            /usr/share/swift /usr/local/.ghcup || true
+          sudo docker system prune -af || true
+          df -h /
+
+      - name: Checkout this repository
+        uses: actions/checkout@v4
+        with:
+          path: tvbox
+
+      - name: Checkout armbian/build at the pinned commit
+        run: |
+          git init -q build
+          git -C build remote add origin "$ARMBIAN_REPO"
+          git -C build fetch -q --depth 1 origin "$ARMBIAN_COMMIT"
+          git -C build checkout -q FETCH_HEAD
+          cp -a tvbox/userpatches build/userpatches
+          git -C build log -1 --format='armbian/build %h %cd %s'
+
+      - name: Set up QEMU (armhf binfmt)
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm
+
+      - name: Restore kernel sources and rootfs cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            build/cache/git-bare
+            build/cache/rootfs
+          key: s805-edge-src-${{ env.ARMBIAN_COMMIT }}
+
+      - name: Restore ccache
+        uses: actions/cache@v4
+        with:
+          path: build/cache/ccache
+          key: s805-edge-ccache-${{ github.run_id }}
+          restore-keys: s805-edge-ccache-
+
+      - name: Build SD image
+        working-directory: build
+        run: |
+          ./compile.sh \
+            BOARD=aml-s805-mxq \
+            BRANCH=edge \
+            RELEASE=trixie \
+            BUILD_MINIMAL=yes \
+            BUILD_DESKTOP=no \
+            KERNEL_CONFIGURE=no \
+            EXPERT=yes \
+            USE_CCACHE=yes \
+            KERNEL_GIT=shallow \
+            SHOW_LOG=yes \
+            ALLOW_ROOT=yes \
+            COMPRESS_OUTPUTIMAGE=sha,xz \
+            DOCKER_PRIVILEGED=yes
+
+      - name: Make caches readable
+        if: always()
+        run: sudo chown -R "$(id -u):$(id -g)" build/cache/ccache build/cache/git-bare build/cache/rootfs 2>/dev/null || true
+
+      - name: Collect artifacts
+        run: |
+          mkdir -p artifacts
+          find build/output/images -type f \( -name '*.img.xz' -o -name '*.sha' -o -name '*.txt' \) -exec cp -a {} artifacts/ \;
+          find build/output -type f -name 'linux-*-edge-meson_*.deb' -exec cp -a {} artifacts/ \;
+          ls -lah artifacts
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aml-s805-mxq-edge-trixie-minimal
+          path: artifacts/

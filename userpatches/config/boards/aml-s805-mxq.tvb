@@ -15,6 +15,16 @@ BOOTENV_FILE="aml-s805-mxq.txt"
 BOOTSIZE="200"
 BOOTFS_TYPE="fat"
 
+# Armbian's meson (32-bit) family stops at "current" (6.12). tvbox-wrapfirst
+# adds "edge" on the same kernel as Armbian's Rockchip and meson64 edge, with
+# the meson8b patch set in userpatches/kernel/archive/meson-<version>.
+function post_family_config__mxq_edge_kernel() {
+	[[ "${BRANCH}" == "edge" ]] || return 0
+	declare -g KERNEL_MAJOR_MINOR="7.3"
+	declare -g KERNELBRANCH="branch:linux-7.3.y"
+	display_alert "MXQ edge" "linux ${KERNEL_MAJOR_MINOR} (${KERNELBRANCH}), patches archive/meson-${KERNEL_MAJOR_MINOR}" "info"
+}
+
 # The factory U-Boot only fatloads its boot files from a partition typed
 # FAT16 (0x0e) and marked bootable; Armbian types /boot as XBOOTLDR (0xea).
 function post_create_partitions__mxq_fat16_boot() {
@@ -68,7 +78,9 @@ function pre_package_kernel_image__mxq_extra_modules() {
 
 # The NAND installer (grava-do-sd) and the SSV firmware, in the rootfs.
 function post_family_tweaks__mxq_nand_kit_and_firmware() {
-	declare kit="${SRC}/packages/bsp/aml-s805-mxq"
+	declare kit="${USERPATCHES_PATH}/packages/bsp/aml-s805-mxq"
+	# binaries are not in git: fetched by sha256 from blobs.lst
+	run_host_command_logged sh "${USERPATCHES_PATH}/fetch-blobs.sh" "${kit}"
 	run_host_command_logged install -D -m 0755 "${kit}/nand/grava-do-sd" "${SDCARD}/usr/local/sbin/grava-do-sd"
 	run_host_command_logged install -D -m 0755 "${kit}/nand/pack-bootimg.py" "${SDCARD}/usr/local/lib/mxq-nand/pack-bootimg.py"
 	run_host_command_logged install -D -m 0644 "${kit}/nand/initrd-mini-base.img" "${SDCARD}/usr/local/lib/mxq-nand/initrd-mini-base.img"
