@@ -1,0 +1,36 @@
+#!/bin/sh
+# Minimal initramfs to boot the MXQ S805 from its NAND (built by install-to-internal
+# with the klibc tools of the running system and the amlnf.ko of its kernel).
+#
+# It exists because the initramfs-tools one is ~11 MB, and the stock U-Boot reads
+# boot.img to 0x12000000 with the logo already at 0x13000000: a 16 MB window.
+# Kernel (~13 MB) + this initramfs fit; kernel + the full one do not.
+export PATH=/bin
+mount -t proc proc /proc
+mount -t sysfs sys /sys
+mount -t devtmpfs dev /dev
+
+rescue() {
+	echo
+	echo "nand: $1"
+	echo "nand: dropping to a shell (klibc sh). Kernel log: dmesg"
+	echo "nand: to boot the SD card instead, power off, insert it, power on."
+	exec sh
+}
+
+echo "nand: loading the NAND driver (amlnf)"
+insmod /amlnf.ko readonly=0 allow_markbad=0 allow_meta=0 parts=all ||
+	rescue "amlnf.ko failed to load (wrong kernel version in this initramfs?)"
+i=0
+while [ ! -b /dev/data ]; do
+	i=$((i + 1))
+	[ $i -gt 60 ] && rescue "/dev/data did not show up in 60 s (NAND not found or no 'data' partition)"
+	sleep 1
+done
+echo "nand: mounting /dev/data as the root"
+mount -t ext4 -o rw,noatime /dev/data /root ||
+	rescue "/dev/data did not mount as ext4 (not installed? run install-to-internal from the SD card)"
+[ -x /root/sbin/init ] || rescue "/dev/data has no /sbin/init (incomplete install?)"
+umount /proc
+umount /sys
+exec run-init /root /sbin/init

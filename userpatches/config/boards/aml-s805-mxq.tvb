@@ -81,7 +81,7 @@ function post_family_tweaks__mxq_nand_kit_and_firmware() {
 	run_host_command_logged sh "${USERPATCHES_PATH}/fetch-blobs.sh" "${kit}"
 	run_host_command_logged install -D -m 0755 "${kit}/nand/install-to-internal" "${SDCARD}/usr/local/sbin/install-to-internal"
 	run_host_command_logged install -D -m 0755 "${kit}/nand/pack-bootimg.py" "${SDCARD}/usr/local/lib/mxq-nand/pack-bootimg.py"
-	run_host_command_logged install -D -m 0644 "${kit}/nand/initrd-mini-base.img" "${SDCARD}/usr/local/lib/mxq-nand/initrd-mini-base.img"
+	run_host_command_logged install -D -m 0755 "${kit}/nand/initrd-init" "${SDCARD}/usr/local/lib/mxq-nand/init"
 	# amlnf binds to the NAND node of the -nand dtbs. Loaded on its own it
 	# would come up readonly=1, and the vendor FTL cannot open an already
 	# written partition read-only: it takes the refused writes for failing

@@ -1,3 +1,2 @@
 # Binary files the MXQ image needs, fetched at build time (not kept in git).
 # sha256  destination-in-this-dir  url
-6ac3edf067515d9aae7d32b23526e0873265b44be89bc67883d9ee152acda506 nand/initrd-mini-base.img https://raw.githubusercontent.com/eloirotava/armbian-build/d1b997a/packages/bsp/aml-s805-mxq/nand/initrd-mini-base.img

@@ -5,8 +5,8 @@
 # NAND is what just booted from the card.
 #
 #   /dev/boot  Android boot.img built now: the uImage from the card's /boot,
-#              meson8b-mxq-nand.dtb and a minimal initrd with the amlnf.ko of
-#              the running kernel (Armbian's initrd does not fit the 16 MB
+#              meson8b-mxq-nand.dtb and a minimal initrd (klibc tools of this
+#              system + $KIT/init + the amlnf.ko of the running kernel) (Armbian's initrd does not fit the 16 MB
 #              window of the stock U-Boot and cannot mount /dev/data)
 #   /dev/data  copy of the running system, root on LABEL=NANDROOT
 #
@@ -27,7 +27,7 @@ set -eu
 
 KIT=/usr/local/lib/mxq-nand
 PACK=$KIT/pack-bootimg.py
-BASE=$KIT/initrd-mini-base.img
+INIT=$KIT/init
 MOD=amlnf
 KVER=$(uname -r)
 KO=/lib/modules/$KVER/extra/$MOD.ko
@@ -58,7 +58,7 @@ if [ "$(date +%Y)" -lt 2025 ]; then
 	echo "Clock was wrong; set to $(date)"
 fi
 
-for f in "$PACK" "$BASE" "$KO" "$DTB" "$UIMAGE"; do
+for f in "$PACK" "$INIT" "$KO" "$DTB" "$UIMAGE"; do
 	[ -f "$f" ] || die "missing $f"
 done
 for c in python3 cpio gzip mke2fs; do
@@ -69,11 +69,19 @@ KOVER=$(modinfo -F vermagic "$KO" | awk '{print $1}')
 
 echo "== 1. minimal initrd with $MOD.ko for $KVER"
 rm -rf "$WORK"
-mkdir -p "$WORK/ird"
-(cd "$WORK/ird" && gzip -dc "$BASE" | cpio -i --quiet)
-rm -f "$WORK/ird"/amlnf*.ko
+mkdir -p "$WORK/ird/bin" "$WORK/ird/lib" "$WORK/ird/proc" "$WORK/ird/sys" "$WORK/ird/dev" "$WORK/ird/root"
+# klibc (package klibc-utils, a dependency of initramfs-tools): small static-ish
+# tools that need only their own shared library
+KB=/usr/lib/klibc/bin
+for t in sh insmod mount umount sleep run-init cat ls mkdir dmesg; do
+	[ -x "$KB/$t" ] || die "missing $KB/$t (apt install klibc-utils)"
+	cp "$KB/$t" "$WORK/ird/bin/"
+done
+KLIB=$(ls /usr/lib/klibc-*.so /lib/klibc-*.so 2>/dev/null | head -1)
+[ -n "$KLIB" ] || die "klibc shared library not found"
+cp "$KLIB" "$WORK/ird/lib/"
+install -m 0755 "$INIT" "$WORK/ird/init"
 cp "$KO" "$WORK/ird/$MOD.ko"
-sed -i "s|insmod /amlnf[_a-z0-9]*\.ko|insmod /$MOD.ko|" "$WORK/ird/init"
 grep -q "insmod /$MOD.ko" "$WORK/ird/init" || die "initrd init has no insmod /$MOD.ko"
 (cd "$WORK/ird" && find . | cpio -o -H newc --quiet | gzip -9) > "$WORK/initrd.img"
 
