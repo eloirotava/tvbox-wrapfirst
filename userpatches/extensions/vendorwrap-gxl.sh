@@ -8,3 +8,9 @@
 function pre_umount_final_image__vendorwrap_gxl_hold() {
 	run_host_command_logged chroot "${MOUNT}" apt-mark hold linux-image-edge-meson64 linux-dtb-edge-meson64
 }
+
+# S905X/S905W boxes chain-load the mainline U-Boot from the stock one through
+# u-boot.ext (Armbian ships one per SoC family under /boot).
+function pre_umount_final_image__vendorwrap_gxl_uboot_ext() {
+	run_host_command_logged cp "${MOUNT}/boot/u-boot-s905x-s912" "${MOUNT}/boot/u-boot.ext"
+}
