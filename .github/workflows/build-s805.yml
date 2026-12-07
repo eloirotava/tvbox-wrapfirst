@@ -7,6 +7,8 @@ on:
       - "userpatches/config/boards/aml-s805-mxq.tvb"
       - "userpatches/kernel/archive/meson-7.3/**"
       - "userpatches/linux-meson-edge.config"
+      - "userpatches/packages/bsp/aml-s805-mxq/**"
+      - "userpatches/extensions/tvbox-minimal.sh"
       - ".github/workflows/build-s805.yml"
 
 concurrency:
