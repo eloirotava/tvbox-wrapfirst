@@ -59,6 +59,7 @@ function pre_umount_final_image__vendorwrap_rk322x_boot() {
 
 	# NAND controller for rknandw (and eMMC node off, they share pins)
 	declare gen="${SRC}/cache/vendorwrap-rk322x/gen-overlay.py"
+	run_host_command_logged mkdir -p "${SRC}/cache/vendorwrap-rk322x"
 	run_host_command_logged curl -fsSL -o "${gen}" "${VW_GENOVERLAY_URL}"
 	run_host_command_logged python3 "${gen}" "${dtb}" "${SRC}/cache/vendorwrap-rk322x/nand-vendor.dts"
 	run_host_command_logged dtc -@ -q -I dts -O dtb -o "${ov}/nand-vendor.dtbo" "${SRC}/cache/vendorwrap-rk322x/nand-vendor.dts"
