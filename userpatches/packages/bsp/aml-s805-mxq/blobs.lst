@@ -1,5 +1,3 @@
 # Binary files the MXQ image needs, fetched at build time (not kept in git).
 # sha256  destination-in-this-dir  url
-1885f3ea51a62b0773893f0eb86cab406bfec112976e230b9052449f457cb982 firmware/ssv/ssv6051-sw.bin https://raw.githubusercontent.com/eloirotava/armbian-build/d1b997a/packages/bsp/aml-s805-mxq/firmware/ssv/ssv6051-sw.bin
-4bf11aebbdb59cfbcc360827d6f3bf9742ae379c4397f7869b71771462bc1486 firmware/ssv/ssv6x5x-sw.bin https://raw.githubusercontent.com/eloirotava/armbian-build/d1b997a/packages/bsp/aml-s805-mxq/firmware/ssv/ssv6x5x-sw.bin
 6ac3edf067515d9aae7d32b23526e0873265b44be89bc67883d9ee152acda506 nand/initrd-mini-base.img https://raw.githubusercontent.com/eloirotava/armbian-build/d1b997a/packages/bsp/aml-s805-mxq/nand/initrd-mini-base.img

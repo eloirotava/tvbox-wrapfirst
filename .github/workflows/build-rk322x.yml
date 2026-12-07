@@ -94,7 +94,7 @@ jobs:
         run: |
           mkdir -p artifacts
           find build/output/images -type f \( -name '*.img.xz' -o -name '*.sha' -o -name '*.txt' \) -exec cp -a {} artifacts/ \;
-          find build/output -type f -name 'linux-image-edge-rockchip_*.deb' -exec cp -a {} artifacts/ \;
+          find build/output -type f -name 'linux-*.deb' -exec cp -a {} artifacts/ \;
           ls -lah artifacts
 
       - uses: actions/upload-artifact@v4
