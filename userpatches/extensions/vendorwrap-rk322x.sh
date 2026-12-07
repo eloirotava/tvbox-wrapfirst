@@ -82,12 +82,40 @@ function post_family_tweaks__vendorwrap_rk322x_config() {
 	fi
 }
 
-function pre_umount_final_image__vendorwrap_rk322x_overlay() {
-	[[ -f "${MOUNT}/boot/overlay-user/rk3229-mpp.dtbo" ]] || return 0
-	if grep -q '^user_overlays=' "${MOUNT}/boot/armbianEnv.txt"; then
-		sed -i 's/^user_overlays=\(.*\)/user_overlays=\1 rk3229-mpp/' "${MOUNT}/boot/armbianEnv.txt"
+# gen-overlay.py (rknand): builds the NAND overlay from the phandles of the
+# very rk322x-box.dtb in the image; a precompiled .dtbo would point at the
+# wrong pins as soon as the dtb changes.
+declare -g VW_GENOVERLAY_URL="https://raw.githubusercontent.com/eloirotava/rknand/0f06590d91490065b92e85746bcc66a73915892a/gen-overlay.py"
+
+function pre_umount_final_image__vendorwrap_rk322x_boot() {
+	declare env="${MOUNT}/boot/armbianEnv.txt" ov="${MOUNT}/boot/overlay-user"
+	declare dtb overlays=""
+	dtb="$(ls "${MOUNT}"/boot/dtb*/rk322x-box.dtb 2> /dev/null | head -1)"
+	[[ -n "${dtb}" ]] || exit_with_error "vendorwrap-rk322x: rk322x-box.dtb not found in /boot"
+	mkdir -p "${ov}"
+
+	# NAND controller for rknandw (and eMMC node off, they share pins)
+	declare gen="${SRC}/cache/vendorwrap-rk322x/gen-overlay.py"
+	run_host_command_logged curl -fsSL -o "${gen}" "${VW_GENOVERLAY_URL}"
+	run_host_command_logged python3 "${gen}" "${dtb}" "${SRC}/cache/vendorwrap-rk322x/nand-vendor.dts"
+	run_host_command_logged dtc -@ -q -I dts -O dtb -o "${ov}/nand-vendor.dtbo" "${SRC}/cache/vendorwrap-rk322x/nand-vendor.dts"
+	overlays="nand-vendor"
+	[[ -f "${ov}/rk3229-mpp.dtbo" ]] && overlays="${overlays} rk3229-mpp"
+
+	if grep -q '^user_overlays=' "${env}"; then
+		sed -i "s/^user_overlays=\(.*\)/user_overlays=\1 ${overlays}/" "${env}"
 	else
-		echo "user_overlays=rk3229-mpp" >> "${MOUNT}/boot/armbianEnv.txt"
+		echo "user_overlays=${overlays}" >> "${env}"
 	fi
-	display_alert "armbianEnv" "$(grep user_overlays "${MOUNT}/boot/armbianEnv.txt")" "info"
+	# larger atomic DMA pool, as on the reference box (vendor drivers)
+	if grep -q '^extraargs=' "${env}"; then
+		grep -q 'coherent_pool=' "${env}" || sed -i 's/^extraargs=\(.*\)/extraargs=\1 coherent_pool=2M/' "${env}"
+	else
+		echo "extraargs=coherent_pool=2M" >> "${env}"
+	fi
+	display_alert "armbianEnv" "$(grep -E '^(user_overlays|extraargs)=' "${env}" | tr '\n' ' ')" "info"
+
+	# The wrappers are built for this kernel only: an upgrade to Armbian's
+	# kernel package (same name) would leave the box without NAND/VPU/Wi-Fi.
+	run_host_command_logged chroot "${MOUNT}" apt-mark hold linux-image-edge-rockchip linux-dtb-edge-rockchip
 }
