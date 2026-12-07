@@ -21,7 +21,7 @@ env:
   UCODE_SHA256: 9d87cea2b474a00dc2cd42cc7dd32af4b0cd5b0144ed7b444a295afc1359a501
   MALI_COMMIT: c045fb37ff072f8980efaf1a82ebf5a57f590c51
   # Wi-Fi: ssvwrap (iComm 6051 + 6256 originals in one .ko), firmware embedded
-  SSVWRAP_COMMIT: c918aa7b7d500f02f163ece44f9d82a776fd24f9
+  SSVWRAP_COMMIT: 4621d368a123d792c4e3ece701371f7e6e4cdf8e
   KMAKE: ARCH=arm64 CROSS_COMPILE=
 
 jobs:
@@ -81,15 +81,11 @@ jobs:
           get mali-utgard-wrapper $MALI_COMMIT
           make -C w-mali-utgard-wrapper KDIR=$KDIR $KMAKE
           get ssvwrap $SSVWRAP_COMMIT
-          git clone -q https://github.com/eloirotava/ssv6051-wrapper ssv6051-wrapper
-          git clone -q https://github.com/eloirotava/ssv6x5x-wrapper ssv6x5x-wrapper
-          git -C ssv6051-wrapper checkout -q 96fbc43
-          git -C ssv6x5x-wrapper checkout -q 22e9a99
           mkdir -p ssvfw
-          cp ssv6051-wrapper/vendor/firmware/ssv6051-sw.bin ssv6051-wrapper/config/ssv6051-wifi.cfg \
-             ssv6x5x-wrapper/vendor/image/ssv6x5x-sw.bin ssv6x5x-wrapper/config/ssv6x5x-wifi.cfg ssvfw/
+          cp w-ssvwrap/w51/vendor/firmware/ssv6051-sw.bin w-ssvwrap/w51/config/ssv6051-wifi.cfg \
+             w-ssvwrap/w65/vendor/image/ssv6x5x-sw.bin w-ssvwrap/w65/config/ssv6x5x-wifi.cfg ssvfw/
           (cd ssvfw && sha256sum -c $GITHUB_WORKSPACE/packages/ssvfw.sha256)
-          make -C w-ssvwrap KDIR=$KDIR $KMAKE MINIMO=1 EMBUTIR=1 FWDIR=$PWD/ssvfw SRC51=$PWD/ssv6051-wrapper SRC65=$PWD/ssv6x5x-wrapper
+          make -C w-ssvwrap KDIR=$KDIR $KMAKE MINIMO=1 EMBUTIR=1 FWDIR=$PWD/ssvfw
           for k in $(find w-amvdec-wrapper/build/infra w-amvdec-wrapper/build/media -name '*.ko') w-mali-utgard-wrapper/build/mali.ko $(ls w-ssvwrap/out/*/mod/ssvwrap-s.ko | head -1); do
             n=$(basename $k); [ "$n" = ssvwrap-s.ko ] && n=ssvwrap.ko
             strip --strip-debug -o ko/$n $k
