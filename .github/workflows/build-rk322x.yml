@@ -5,6 +5,8 @@ on:
   push:
     paths:
       - "userpatches/extensions/vendorwrap-rk322x.sh"
+      - "userpatches/extensions/tvbox-minimal.sh"
+      - "userpatches/packages/bsp/rk322x/**"
       - ".github/workflows/build-rk322x.yml"
 
 concurrency:

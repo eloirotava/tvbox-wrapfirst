@@ -5,6 +5,7 @@ on:
   push:
     paths:
       - "userpatches/extensions/vendorwrap-gxl.sh"
+      - "userpatches/extensions/tvbox-minimal.sh"
       - ".github/workflows/build-gxl.yml"
 
 concurrency:
