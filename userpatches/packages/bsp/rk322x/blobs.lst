@@ -1,0 +1,3 @@
+# Binary files the RK322x image needs, fetched at build time (not kept in git).
+# sha256  destination-in-this-dir  url
+d4bbce75bd4c821b554eb17d1dc95225de725902ae013cd22cfacc73aa19c38b nand/rk322x-nand-boot-64.bin.zst https://github.com/eloirotava/tvbox-wrapfirst/releases/download/rk322x-nand-boot-v1/rk322x-nand-boot-64.bin.zst

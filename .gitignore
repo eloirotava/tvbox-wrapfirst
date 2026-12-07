@@ -1,2 +1,3 @@
 userpatches/packages/bsp/*/firmware/
 userpatches/packages/bsp/*/nand/*.img
+userpatches/packages/bsp/*/nand/*.zst

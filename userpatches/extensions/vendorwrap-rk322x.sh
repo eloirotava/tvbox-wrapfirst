@@ -42,9 +42,13 @@ function post_family_tweaks__vendorwrap_rk322x_config() {
 	EOF
 	grep -qx rknandw "${SDCARD}/etc/initramfs-tools/modules" 2> /dev/null ||
 		echo rknandw >> "${SDCARD}/etc/initramfs-tools/modules"
-	# installer to the internal NAND (eMMC boxes: armbian-install)
-	run_host_command_logged install -D -m 0755 "${USERPATCHES_PATH}/packages/bsp/rk322x/install-to-internal" \
-		"${SDCARD}/usr/local/sbin/install-to-internal"
+	# installer to the internal NAND (eMMC boxes: armbian-install), with the
+	# NAND boot chain for factory boxes (blob fetched by sha256, not in git)
+	declare kit="${USERPATCHES_PATH}/packages/bsp/rk322x" share="${SDCARD}/usr/share/tvbox-wrapfirst/rk322x"
+	run_host_command_logged install -D -m 0755 "${kit}/install-to-internal" "${SDCARD}/usr/local/sbin/install-to-internal"
+	run_host_command_logged sh "${USERPATCHES_PATH}/fetch-blobs.sh" "${kit}"
+	run_host_command_logged install -D -m 0644 -t "${share}" "${kit}/nand/rk322x-nand-boot-64.bin.zst" "${kit}/nand-boot.cmd"
+	run_host_command_logged mkimage -C none -A arm -T script -d "${kit}/nand-boot.cmd" "${share}/nand-boot.scr"
 
 }
 
