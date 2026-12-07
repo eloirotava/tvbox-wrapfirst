@@ -1,0 +1,8 @@
+#!/bin/sh
+# tvbox-gxl-drivers prerm: point extlinux back at the plain dtb, stop loading the drivers.
+set -e
+[ "$1" = remove ] || exit 0
+rm -f /etc/modules-load.d/tvbox-gxl.conf
+EXT=/boot/extlinux/extlinux.conf
+[ -f "$EXT" ] && sed -i 's|-amvdec\.dtb$|.dtb|' "$EXT"
+exit 0

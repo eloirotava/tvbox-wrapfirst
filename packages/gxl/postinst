@@ -1,10 +1,21 @@
 #!/bin/sh
-# tvbox-gxl-drivers postinst: merge the amvdec overlay into the board dtb and
-# point extlinux at it (the decoder needs the vendor DT nodes and a CMA pool).
+# tvbox-gxl-drivers postinst: only on the internal system (eMMC, not the SD card).
+# Merges the amvdec overlay into the board dtb (the decoder needs the vendor DT
+# nodes and a CMA pool), points extlinux at it and loads the drivers from the
+# next boot on.
 set -e
 [ "$1" = configure ] || exit 0
 KREL=$(ls /lib/modules | grep -- '-edge-meson64$' | sort -V | tail -1)
 [ -n "$KREL" ] && depmod "$KREL"
+
+ROOT=$(findmnt -n -o SOURCE /)
+DISK=$(lsblk -no PKNAME "$ROOT" 2>/dev/null || true)
+if [ -n "$DISK" ] && [ "$(cat /sys/block/$DISK/device/type 2>/dev/null)" = SD ]; then
+	echo "tvbox-gxl-drivers: the system runs from the SD card ($ROOT)."
+	echo "  Install it to the eMMC first (/root/install-aml.sh), boot from it and"
+	echo "  install this package there. Nothing was enabled."
+	exit 0
+fi
 
 EXT=/boot/extlinux/extlinux.conf
 OVL=/usr/share/tvbox-wrapfirst/gxl-amvdec.dtbo
@@ -17,4 +28,5 @@ BASE=/boot${FDT#/boot}
 OUT=${BASE%.dtb}-amvdec.dtb
 fdtoverlay -i "$BASE" -o "$OUT" "$OVL"
 sed -i "s|\(^[[:space:]]*[Ff][Dd][Tt][[:space:]]\+\).*|\1${OUT#/boot}|" "$EXT"
-echo "tvbox-gxl-drivers: $(grep -iE '^[[:space:]]*fdt[[:space:]]' "$EXT")"
+printf '%s\n' amvdec_ports ssvwrap > /etc/modules-load.d/tvbox-gxl.conf
+echo "tvbox-gxl-drivers: enabled ($(grep -iE '^[[:space:]]*fdt[[:space:]]' "$EXT" | tr -s ' ')); reboot to use them (video, Wi-Fi)."
