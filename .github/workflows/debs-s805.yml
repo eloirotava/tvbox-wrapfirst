@@ -20,7 +20,7 @@ env:
   AMLAUDIO_COMMIT: 6085f0b3facad314a9e53025852d4c7a8fdeab7e
   MALI_COMMIT: c045fb37ff072f8980efaf1a82ebf5a57f590c51
   # Wi-Fi: ssvwrap (iComm 6051 + 6256 originals in one .ko), firmware from /lib/firmware
-  SSVWRAP_COMMIT: 4621d368a123d792c4e3ece701371f7e6e4cdf8e
+  SSVWRAP_COMMIT: 81de975530226ca0a89620e7f6d2914932f1ca9c
   KMAKE: ARCH=arm CROSS_COMPILE=arm-linux-gnueabihf-
 
 jobs:
