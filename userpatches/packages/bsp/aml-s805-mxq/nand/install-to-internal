@@ -69,7 +69,7 @@ KOVER=$(modinfo -F vermagic "$KO" | awk '{print $1}')
 
 echo "== 1. minimal initrd with $MOD.ko for $KVER"
 rm -rf "$WORK"
-mkdir -p "$WORK/ird/bin" "$WORK/ird/lib" "$WORK/ird/proc" "$WORK/ird/sys" "$WORK/ird/dev" "$WORK/ird/root"
+mkdir -p "$WORK/ird/bin" "$WORK/ird/lib" "$WORK/ird/usr/lib" "$WORK/ird/proc" "$WORK/ird/sys" "$WORK/ird/dev" "$WORK/ird/root"
 # klibc (package klibc-utils, a dependency of initramfs-tools): small static-ish
 # tools that need only their own shared library
 KB=/usr/lib/klibc/bin
@@ -79,6 +79,9 @@ for t in sh insmod mount umount sleep run-init cat ls mkdir dmesg; do
 done
 KLIB=$(ls /usr/lib/klibc-*.so /lib/klibc-*.so 2>/dev/null | head -1)
 [ -n "$KLIB" ] || die "klibc shared library not found"
+# the klibc tools ask for their library by absolute path (PT_INTERP): /usr/lib
+# on usrmerged Debian, /lib on older ones; put it in both
+cp "$KLIB" "$WORK/ird/usr/lib/"
 cp "$KLIB" "$WORK/ird/lib/"
 install -m 0755 "$INIT" "$WORK/ird/init"
 cp "$KO" "$WORK/ird/$MOD.ko"
