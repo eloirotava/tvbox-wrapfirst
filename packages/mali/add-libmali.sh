@@ -40,13 +40,25 @@ NAMES="libEGL.so.1 libGLESv2.so.2 libgbm.so.1 libGLESv1_CM.so.1 libMali.so libEG
 for l in $NAMES; do ln -sf mali/libmali.so "$P$L/$l"; done
 install -m 0644 "$(dirname "$0")/60-mali.rules" "$P/usr/lib/udev/rules.d/60-mali.rules"
 
+# Mesa/glvnd's real files: ldconfig would point the names above back at them
+REAL="libEGL.so.1.1.0 libGLESv2.so.2.1.0 libGLESv1_CM.so.1.2.0 libgbm.so.1.0.0"
+mkdir -p "$P$L/mesa-diverted"
+
+# Everything Mesa ships under those names goes to $L/mesa-diverted, outside
+# the library path, so neither the loader nor ldconfig sees it.
 cat > "$P/DEBIAN/preinst" <<EOF
 #!/bin/sh
-# $PKG preinst: libmali takes the GL names; Mesa's files (if any, now or later) go to *.mesa
+# $PKG preinst: libmali takes the GL names; Mesa's files (now or later) go to mesa-diverted/
 set -e
 case "\$1" in install|upgrade)
-	for l in $NAMES; do
-		dpkg-divert --package $PKG --add --rename --divert $L/\$l.mesa $L/\$l
+	for l in $NAMES $REAL; do
+		# earlier versions diverted to \$l.mesa
+		if dpkg-divert --listpackage $L/\$l 2>/dev/null | grep -qx $PKG &&
+		   ! dpkg-divert --truename $L/\$l | grep -q /mesa-diverted/; then
+			dpkg-divert --package $PKG --remove --rename $L/\$l
+		fi
+		mkdir -p $L/mesa-diverted
+		dpkg-divert --package $PKG --add --rename --divert $L/mesa-diverted/\$l $L/\$l
 	done ;;
 esac
 exit 0
@@ -56,9 +68,10 @@ cat > "$P/DEBIAN/postrm" <<EOF
 # $PKG postrm: give the GL names back to Mesa
 set -e
 case "\$1" in remove|purge|abort-install|abort-upgrade)
-	for l in $NAMES; do
-		dpkg-divert --package $PKG --remove --rename --divert $L/\$l.mesa $L/\$l
+	for l in $NAMES $REAL; do
+		dpkg-divert --package $PKG --remove --rename --divert $L/mesa-diverted/\$l $L/\$l
 	done
+	rmdir $L/mesa-diverted 2>/dev/null || true
 	ldconfig ;;
 esac
 exit 0
