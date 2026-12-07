@@ -1,0 +1,20 @@
+#!/bin/sh
+# tvbox-gxl-drivers postinst: merge the amvdec overlay into the board dtb and
+# point extlinux at it (the decoder needs the vendor DT nodes and a CMA pool).
+set -e
+[ "$1" = configure ] || exit 0
+KREL=$(ls /lib/modules | grep -- '-edge-meson64$' | sort -V | tail -1)
+[ -n "$KREL" ] && depmod "$KREL"
+
+EXT=/boot/extlinux/extlinux.conf
+OVL=/usr/share/tvbox-wrapfirst/gxl-amvdec.dtbo
+[ -f "$EXT" ] || { echo "tvbox-gxl-drivers: no $EXT, merge $OVL into your dtb by hand"; exit 0; }
+FDT=$(awk '$1=="fdt"||$1=="FDT"{print $2; exit}' "$EXT")
+[ -n "$FDT" ] || { echo "tvbox-gxl-drivers: no fdt line in $EXT, merge $OVL by hand"; exit 0; }
+case "$FDT" in *-amvdec.dtb) FDT=${FDT%-amvdec.dtb}.dtb ;; esac
+BASE=/boot${FDT#/boot}
+[ -f "$BASE" ] || { echo "tvbox-gxl-drivers: $BASE missing"; exit 0; }
+OUT=${BASE%.dtb}-amvdec.dtb
+fdtoverlay -i "$BASE" -o "$OUT" "$OVL"
+sed -i "s|\(^[[:space:]]*[Ff][Dd][Tt][[:space:]]\+\).*|\1${OUT#/boot}|" "$EXT"
+echo "tvbox-gxl-drivers: $(grep -iE '^[[:space:]]*fdt[[:space:]]' "$EXT")"

@@ -1,0 +1,95 @@
+name: S905W/S905X driver packages (Armbian edge meson64)
+
+# Builds the vendor wrappers against the headers of one exact Armbian kernel
+# package and packs them as tvbox-gxl-drivers_<kernel>.deb. The module only
+# loads on that kernel, so the package depends on that exact linux-image.
+on:
+  workflow_dispatch:
+    inputs:
+      headers_url:
+        description: "linux-headers-edge-meson64 .deb (apt.armbian.com)"
+        default: "https://apt.armbian.com/pool/main/l/linux-headers-edge-meson64/linux-headers-edge-meson64_26.11.4_arm64__7.3.6-S1a03-D7c7d-P7578-C3173-H7b69-HKff8b-Ve377-Bdf9b-CVEfee3-R448a.deb"
+  push:
+    paths:
+      - ".github/workflows/debs-gxl.yml"
+      - "packages/gxl/**"
+
+permissions:
+  contents: read
+
+env:
+  HEADERS_URL: ${{ inputs.headers_url || 'https://apt.armbian.com/pool/main/l/linux-headers-edge-meson64/linux-headers-edge-meson64_26.11.4_arm64__7.3.6-S1a03-D7c7d-P7578-C3173-H7b69-HKff8b-Ve377-Bdf9b-CVEfee3-R448a.deb' }}
+  AMVDEC_COMMIT: 2770a52468bfd197a1fa2b05ddfa07e3faa9256f
+  MALI_COMMIT: 177cbfb2b1f86a6a4eac9f0bb142aa6d972150d9
+  SSVWRAP_COMMIT: 24fd5717052a602cd0d2edae335d4e9f3d462c32
+  UCODE_URL: https://raw.githubusercontent.com/CoreELEC/media_modules-aml/59a6526d4de7b005759dad4fa181456b4916cd82/firmware/video_ucode.bin
+  UCODE_SHA256: 9d87cea2b474a00dc2cd42cc7dd32af4b0cd5b0144ed7b444a295afc1359a501
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential bc bison flex libssl-dev libelf-dev device-tree-compiler zstd xz-utils
+      - name: Kernel headers (exact Armbian package)
+        run: |
+          curl -fsSL -o hdr.deb "$HEADERS_URL"
+          dpkg-deb -x hdr.deb hdr
+          H=$(ls -d hdr/usr/src/linux-headers-*)
+          echo "KDIR=$PWD/$H" >> $GITHUB_ENV
+          KREL=$(cat $H/include/config/kernel.release)
+          echo "KREL=$KREL" >> $GITHUB_ENV
+          echo "kernel: $KREL"
+          # host tools only (fixdep, modpost); no modules_prepare, it would
+          # rewrite the config and change struct module (BTF)
+          make -C $H M=scripts/basic -s
+          make -C $H M=scripts/mod -s
+      - name: Build wrappers
+        run: |
+          set -x
+          mkdir -p ko
+          git clone -q https://github.com/eloirotava/amvdec-wrapper w-amvdec && git -C w-amvdec checkout -q $AMVDEC_COMMIT
+          make -C w-amvdec KDIR=$KDIR ARCH=arm64 CROSS_COMPILE=
+          for k in $(find w-amvdec/build/infra w-amvdec/build/media -name '*.ko'); do strip --strip-debug -o ko/$(basename $k) $k; done
+          git clone -q https://github.com/eloirotava/mali-utgard-wrapper w-mali && git -C w-mali checkout -q $MALI_COMMIT
+          make -C w-mali KDIR=$KDIR ARCH=arm64 CROSS_COMPILE=
+          strip --strip-debug -o ko/mali.ko w-mali/build/mali.ko
+          git clone -q https://github.com/eloirotava/ssvwrap w-ssv && git -C w-ssv checkout -q $SSVWRAP_COMMIT
+          make -C w-ssv KDIR=$KDIR ARCH=arm64 CROSS_COMPILE= MINIMO=1
+          cp $(ls w-ssv/out/*/mod/ssvwrap-s.ko | head -1) ko/ssvwrap.ko
+          ls -la ko
+          for k in ko/*.ko; do modinfo -F vermagic $k | grep -q "^$KREL " || { echo "vermagic errado: $k"; exit 1; }; done
+      - name: Package
+        run: |
+          V=$(echo $KREL | cut -d- -f1)
+          P=pkg
+          mkdir -p $P/DEBIAN $P/lib/modules/$KREL/extra $P/lib/firmware/video $P/etc/modprobe.d $P/usr/share/tvbox-wrapfirst
+          cp ko/*.ko $P/lib/modules/$KREL/extra/
+          curl -fsSL -o $P/lib/firmware/video/video_ucode.bin "$UCODE_URL"
+          echo "$UCODE_SHA256  $P/lib/firmware/video/video_ucode.bin" | sha256sum -c -
+          dtc -@ -q -I dts -O dtb -o $P/usr/share/tvbox-wrapfirst/gxl-amvdec.dtbo w-amvdec/dts/gxl-amvdec.dts
+          cp packages/gxl/vendorwrap.conf $P/etc/modprobe.d/tvbox-gxl.conf
+          install -m 0755 packages/gxl/postinst $P/DEBIAN/postinst
+          IMG=$(dpkg-deb -f hdr.deb Version)
+          cat > $P/DEBIAN/control <<EOF
+          Package: tvbox-gxl-drivers
+          Version: ${V}+${IMG}
+          Architecture: arm64
+          Maintainer: tvbox-wrapfirst
+          Depends: linux-image-edge-meson64 (= ${IMG}), linux-dtb-edge-meson64 (= ${IMG}), device-tree-compiler
+          Description: Vendor drivers wrapped for Amlogic S905W/S905X on Armbian edge ${KREL}
+           amvdec (Amlogic VPU, V4L2 M2M H.264/HEVC/VP9) + video_ucode.bin, ssvwrap
+           (SSV6051/SSV6256 Wi-Fi), mali (Utgard r7p0 kernel side, off until libmali).
+          EOF
+          sed -i 's/^          //' $P/DEBIAN/control
+          dpkg-deb --root-owner-group -b $P tvbox-gxl-drivers_${V}+${IMG}_arm64.deb
+          dpkg-deb -I tvbox-gxl-drivers_*.deb
+          dpkg-deb -c tvbox-gxl-drivers_*.deb
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tvbox-gxl-drivers
+          path: tvbox-gxl-drivers_*.deb
