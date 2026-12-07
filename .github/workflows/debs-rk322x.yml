@@ -1,0 +1,119 @@
+name: RK322x driver packages (against an RK322x image build)
+
+# Step 2: the vendor wrappers built against the linux-headers that an RK322x
+# image build (build-rk322x.yml) produced, so they match that kernel exactly.
+# Cross-built in Debian trixie (same gcc 14 as the kernel).
+on:
+  workflow_dispatch:
+    inputs:
+      image_run:
+        description: "run id of the build-rk322x.yml run whose headers to use"
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  RKMPP_COMMIT: 0b36251a8aad063d6fa4530c3550b53ed18e512a
+  MALI_COMMIT: c045fb37ff072f8980efaf1a82ebf5a57f590c51
+  # Wi-Fi: ssvwrap (iComm 6051 + 6256 originals in one .ko), firmware from /lib/firmware
+  SSVWRAP_COMMIT: 24fd5717052a602cd0d2edae335d4e9f3d462c32
+  KMAKE: ARCH=arm CROSS_COMPILE=arm-linux-gnueabihf-
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    timeout-minutes: 60
+    steps:
+      - name: Toolchain
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends build-essential gcc-arm-linux-gnueabihf bc bison flex \
+            libssl-dev libelf-dev device-tree-compiler kmod git curl ca-certificates file python3 pahole cpio xz-utils zstd
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: rk322x-box-edge-trixie-minimal
+          run-id: ${{ inputs.image_run }}
+          github-token: ${{ github.token }}
+          path: image
+      - name: Kernel headers of that build (host tools cross-prepared)
+        run: |
+          ls image
+          HDR=$(ls image/linux-headers-*.deb)
+          IMG=$(ls image/linux-image-*.deb)
+          dpkg-deb -x $HDR hdr
+          H=$(ls -d $PWD/hdr/usr/src/linux-headers-*)
+          KREL=$(cat $H/include/config/kernel.release)
+          echo "KDIR=$H" >> $GITHUB_ENV
+          echo "KREL=$KREL" >> $GITHUB_ENV
+          echo "IMGPKG=$(dpkg-deb -f $IMG Package)" >> $GITHUB_ENV
+          echo "IMGVER=$(dpkg-deb -f $IMG Version)" >> $GITHUB_ENV
+          cd $H
+          # same steps as the package's postinst, for ARCH=arm
+          make $KMAKE olddefconfig
+          make $KMAKE -j$(nproc) scripts
+          make $KMAKE -j$(nproc) M=scripts/mod
+          [ -f include/generated/.armbian-build.tar.gz ] && tar -xzf include/generated/.armbian-build.tar.gz || true
+          echo "kernel: $KREL"
+      - name: Build wrappers
+        run: |
+          set -x
+          mkdir -p ko dtbo
+          get() { git clone -q https://github.com/eloirotava/$1 w-$1 && git -C w-$1 checkout -q $2; }
+          get rkmpp-wrapper $RKMPP_COMMIT
+          make -C w-rkmpp-wrapper KDIR=$KDIR $KMAKE
+          cp w-rkmpp-wrapper/build/rkmppw-s.ko w-rkmpp-wrapper/rkmppw.ko
+          dtc -@ -q -I dts -O dtb -o dtbo/rk3229-mpp.dtbo w-rkmpp-wrapper/dts/rk3229-mpp.dts
+          get mali-utgard-wrapper $MALI_COMMIT
+          make -C w-mali-utgard-wrapper KDIR=$KDIR $KMAKE
+          get ssvwrap $SSVWRAP_COMMIT
+          # ssvwrap takes the two iComm wrappers from ../ (pinned inside its Makefile)
+          git clone -q https://github.com/eloirotava/ssv6051-wrapper ssv6051-wrapper
+          git clone -q https://github.com/eloirotava/ssv6x5x-wrapper ssv6x5x-wrapper
+          # firmware + .cfg embedded (standalone .ko), the same files the boxes
+          # run, from those two repos at the revisions ssvwrap pins
+          git -C ssv6051-wrapper checkout -q 96fbc43
+          git -C ssv6x5x-wrapper checkout -q 22e9a99
+          mkdir -p ssvfw
+          cp ssv6051-wrapper/vendor/firmware/ssv6051-sw.bin ssv6051-wrapper/config/ssv6051-wifi.cfg \
+             ssv6x5x-wrapper/vendor/image/ssv6x5x-sw.bin ssv6x5x-wrapper/config/ssv6x5x-wifi.cfg ssvfw/
+          (cd ssvfw && sha256sum -c $GITHUB_WORKSPACE/packages/ssvfw.sha256)
+          # REV65: 6256 wrapper with the MAC80211_DEBUGFS fix for 6.12+ (on top of the 22e9a99 ssvwrap pins)
+          make -C w-ssvwrap KDIR=$KDIR $KMAKE MINIMO=1 EMBUTIR=1 FWDIR=$PWD/ssvfw SRC51=$PWD/ssv6051-wrapper SRC65=$PWD/ssv6x5x-wrapper REV65=8213f7a
+          cp $(ls w-ssvwrap/out/*/mod/ssvwrap-s.ko | head -1) w-ssvwrap/ssvwrap.ko
+          for k in w-rkmpp-wrapper/rkmppw.ko w-mali-utgard-wrapper/build/mali.ko w-ssvwrap/ssvwrap.ko; do
+            arm-linux-gnueabihf-strip --strip-debug -o ko/$(basename $k) $k
+          done
+          ls -la ko dtbo
+          for k in ko/*.ko; do modinfo -F vermagic $k | grep -q "^$KREL " || { echo "wrong vermagic: $k"; exit 1; }; done
+      - name: Package
+        run: |
+          P=pkg
+          V=$(echo $KREL | cut -d- -f1)
+          mkdir -p $P/DEBIAN $P/lib/modules/$KREL/extra $P/usr/share/tvbox-wrapfirst/rk322x
+          cp ko/*.ko $P/lib/modules/$KREL/extra/
+          cp dtbo/*.dtbo $P/usr/share/tvbox-wrapfirst/rk322x/
+          printf '#!/bin/sh\nset -e\n[ "$1" = configure ] && depmod %s || true\n' "$KREL" > $P/DEBIAN/postinst
+          chmod 755 $P/DEBIAN/postinst
+          cat > $P/DEBIAN/control <<EOF
+          Package: tvbox-rk322x-drivers
+          Version: ${V}+${IMGVER}
+          Architecture: armhf
+          Maintainer: tvbox-wrapfirst
+          Depends: ${IMGPKG} (= ${IMGVER})
+          Description: Vendor drivers wrapped for Rockchip RK3228/RK3229 boxes on ${KREL}
+           rkmpp (RKVDEC + VPU2/VEPU2), Mali-400 (r7p0 kernel side) and ssvwrap
+           Wi-Fi (SSV6051 + SSV6256, firmware embedded), built against the exact kernel.
+           Modules and DT overlays only: nothing is enabled by this package yet.
+          EOF
+          sed -i 's/^          //' $P/DEBIAN/control
+          dpkg-deb --root-owner-group -b $P tvbox-rk322x-drivers_${V}+${IMGVER}_armhf.deb
+          dpkg-deb -I tvbox-rk322x-drivers_*.deb
+          dpkg-deb -c tvbox-rk322x-drivers_*.deb
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tvbox-rk322x-drivers
+          path: tvbox-rk322x-drivers_*.deb
