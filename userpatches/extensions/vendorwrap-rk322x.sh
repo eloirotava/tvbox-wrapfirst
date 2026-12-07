@@ -42,6 +42,9 @@ function post_family_tweaks__vendorwrap_rk322x_config() {
 	EOF
 	grep -qx rknandw "${SDCARD}/etc/initramfs-tools/modules" 2> /dev/null ||
 		echo rknandw >> "${SDCARD}/etc/initramfs-tools/modules"
+	# installer to the internal NAND (eMMC boxes: armbian-install)
+	run_host_command_logged install -D -m 0755 "${USERPATCHES_PATH}/packages/bsp/rk322x/install-to-internal" \
+		"${SDCARD}/usr/local/sbin/install-to-internal"
 
 }
 

@@ -1,0 +1,95 @@
+#!/bin/sh
+# Installs the system running from the SD card onto the internal storage of
+# an RK3228/RK3229 box.
+#
+#   NAND (rknandw)  the NAND must already boot Armbian (its U-Boot reads
+#                   rknand0p1 and runs /boot/boot.scr there). That boot.scr /
+#                   boot.cmd is kept: it is what tries the SD card first. The
+#                   partition is reformatted and the running system copied.
+#   eMMC            handled by Armbian's own armbian-install.
+#
+# With the box booted from the SD card:
+#   install-to-internal          show what it would do
+#   install-to-internal write    write it
+set -eu
+
+NAND=/dev/rknand0
+PART=${NAND}p1
+MNT=/mnt/rknandroot
+SAVE=/tmp/rk-nand-boot
+
+die() { echo "Stopping: $*"; exit 1; }
+
+ROOT=$(findmnt -n -o SOURCE /)
+case $ROOT in
+	/dev/mmcblk*) ;;
+	*) die "the current root is $ROOT; this only runs with the system booted from the SD card" ;;
+esac
+ROOTDISK=/dev/$(lsblk -no PKNAME "$ROOT")
+
+# eMMC: any other mmc disk with boot partitions is the internal eMMC
+for b in /sys/block/mmcblk*boot0; do
+	[ -e "$b" ] || continue
+	d=/dev/$(basename "$b" | sed 's/boot0$//')
+	[ "$d" = "$ROOTDISK" ] && continue
+	echo "Internal storage is eMMC ($d): use armbian-install."
+	exit 0
+done
+
+[ -b "$NAND" ] || die "no NAND ($NAND): is rknandw loaded? (lsmod | grep rknandw)"
+[ -b "$PART" ] || die "$PART missing: this NAND does not have the Armbian layout yet"
+for c in mkfs.ext4 blkid tar; do
+	command -v "$c" >/dev/null || die "missing command $c"
+done
+
+# the NAND's own boot script (it tries the SD card first) must be there
+findmnt -n "$PART" >/dev/null 2>&1 && die "$PART is mounted"
+mkdir -p "$MNT"
+mount -o ro "$PART" "$MNT" || die "cannot mount $PART: the NAND has no Armbian system to replace"
+OK=1
+for f in boot.cmd boot.scr; do
+	[ -f "$MNT/boot/$f" ] || OK=0
+done
+if [ "$OK" = 1 ]; then
+	rm -rf "$SAVE"; mkdir -p "$SAVE"
+	cp "$MNT/boot/boot.cmd" "$MNT/boot/boot.scr" "$SAVE/"
+fi
+OLDK=$(ls "$MNT/boot" | sed -n 's/^vmlinuz-//p' | head -1)
+umount "$MNT"
+[ "$OK" = 1 ] || die "$PART has no /boot/boot.scr: its U-Boot would not find the new system"
+
+SIZE=$(df -B1M --output=used / | tail -1 | tr -d ' ')
+echo "NAND $PART: $(($(blockdev --getsize64 "$PART") / 1048576)) MiB, now holds kernel ${OLDK:-?}"
+echo "Will copy the running system ($(uname -r), ~${SIZE} MiB) from $ROOT,"
+echo "keeping the NAND boot.cmd/boot.scr (SD card first, then NAND)."
+
+if [ "${1:-}" != "write" ]; then
+	echo
+	echo "Nothing was written. To write: $0 write"
+	exit 0
+fi
+
+echo "== 1. format $PART"
+mkfs.ext4 -F -q -L armbi_root "$PART"
+UUID=$(blkid -s UUID -o value "$PART")
+mount -o noatime "$PART" "$MNT"
+
+echo "== 2. copy the system (this takes a while)"
+tar -C / --one-file-system --xattrs --acls -cpf - . | tar -C "$MNT" --xattrs --acls --warning=no-timestamp -xpf -
+mkdir -p "$MNT/dev" "$MNT/proc" "$MNT/sys" "$MNT/run" "$MNT/tmp" "$MNT/mnt" "$MNT/media"
+
+echo "== 3. boot files"
+cp "$SAVE/boot.cmd" "$SAVE/boot.scr" "$MNT/boot/"
+sed -i "s|^rootdev=.*|rootdev=UUID=$UUID|" "$MNT/boot/armbianEnv.txt"
+grep -q "^rootdev=UUID=$UUID" "$MNT/boot/armbianEnv.txt" || die "armbianEnv.txt without the new rootdev"
+awk -v u="$UUID" '$2 == "/" { print "UUID=" u " / ext4 defaults,noatime,commit=120,errors=remount-ro 0 1"; next } { print }' \
+	"$MNT/etc/fstab" > "$MNT/etc/fstab.new"
+mv "$MNT/etc/fstab.new" "$MNT/etc/fstab"
+grep -q "^UUID=$UUID / " "$MNT/etc/fstab" || die "fstab without the new root"
+# Armbian's resizer is for the SD card
+rm -f "$MNT"/etc/systemd/system/*.wants/armbian-resize-filesystem.service
+sync
+umount "$MNT"
+rm -rf "$SAVE"
+echo
+echo "Done. Power off, remove the SD card, power on."
