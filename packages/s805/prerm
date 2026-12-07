@@ -5,5 +5,5 @@ set -e
 rm -f /etc/modules-load.d/tvbox-s805.conf
 KREL=@KREL@
 if [ "$(findmnt -n -o SOURCE /)" = /dev/data ]; then
-	s805-update-boot /usr/lib/linux-image-$KREL/meson8b-mxq-nand.dtb
+	s805-update-boot --dtb /usr/lib/linux-image-$KREL/meson8b-mxq-nand.dtb
 fi
