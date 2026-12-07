@@ -102,7 +102,6 @@ jobs:
           cp packages/gxl/vendorwrap.conf $P/etc/modprobe.d/tvbox-gxl.conf
           install -m 0755 packages/gxl/postinst $P/DEBIAN/postinst
           install -m 0755 packages/gxl/prerm $P/DEBIAN/prerm
-          install -D -m 0644 packages/gxl/ssv6051-wifi.cfg $P/lib/firmware/ssvwrap/ssv6051-wifi.cfg
           sh packages/mali/add-libmali.sh $P aarch64-linux-gnu libmali-utgard-450-r7p0-gbm.so 6737a74dcf6abaeb072383f89698f073cd1fd204eaf811cc438638c12288ea77 tvbox-gxl-drivers
           cat > $P/DEBIAN/control <<EOF
           Package: tvbox-gxl-drivers
