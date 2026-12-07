@@ -1,0 +1,10 @@
+#!/bin/sh
+# tvbox-rk322x-drivers prerm: take the overlay and the module list back out.
+set -e
+[ "$1" = remove ] || exit 0
+ENV=/boot/armbianEnv.txt
+rm -f /etc/modules-load.d/tvbox-rk322x.conf /boot/overlay-user/rk3229-mpp.dtbo
+if [ -f "$ENV" ]; then
+	sed -i -e 's/^\(user_overlays=.*\) rk3229-mpp\( \|$\)/\1\2/' -e 's/^user_overlays=rk3229-mpp \?/user_overlays=/' "$ENV"
+	sed -i '/^user_overlays=$/d' "$ENV"
+fi

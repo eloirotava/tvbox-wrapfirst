@@ -1,0 +1,27 @@
+#!/bin/sh
+# tvbox-rk322x-drivers postinst: only on the internal system (not the SD card).
+# Enables the rk3229-mpp overlay and loads the drivers from the next boot on.
+set -e
+[ "$1" = configure ] || exit 0
+KREL=@KREL@
+depmod "$KREL"
+
+ROOT=$(findmnt -n -o SOURCE /)
+DISK=$(lsblk -no PKNAME "$ROOT" 2>/dev/null || true)
+if [ -n "$DISK" ] && [ "$(cat /sys/block/$DISK/device/type 2>/dev/null)" = SD ]; then
+	echo "tvbox-rk322x-drivers: the system runs from the SD card ($ROOT)."
+	echo "  Install to internal first (install-to-internal write), boot from it"
+	echo "  and install this package there. Nothing was enabled."
+	exit 0
+fi
+
+ENV=/boot/armbianEnv.txt
+install -D -m 0644 /usr/share/tvbox-wrapfirst/rk322x/rk3229-mpp.dtbo /boot/overlay-user/rk3229-mpp.dtbo
+if grep -q '^user_overlays=' "$ENV"; then
+	grep -Eq '^user_overlays=(.* )?rk3229-mpp( |$)' "$ENV" ||
+		sed -i 's/^user_overlays=\(.*\)/user_overlays=\1 rk3229-mpp/' "$ENV"
+else
+	echo "user_overlays=rk3229-mpp" >> "$ENV"
+fi
+printf '%s\n' ssvwrap rkmppw > /etc/modules-load.d/tvbox-rk322x.conf
+echo "tvbox-rk322x-drivers: enabled ($(grep '^user_overlays=' "$ENV")); reboot to use them (Wi-Fi, video)."

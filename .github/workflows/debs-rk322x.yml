@@ -15,7 +15,7 @@ permissions:
   actions: read
 
 env:
-  RKMPP_COMMIT: 0b36251a8aad063d6fa4530c3550b53ed18e512a
+  RKMPP_COMMIT: 218e75cf9d94a8346bada9833c7c663fc9bdcec1
   MALI_COMMIT: c045fb37ff072f8980efaf1a82ebf5a57f590c51
   # Wi-Fi: ssvwrap (iComm 6051 + 6256 originals in one .ko), firmware from /lib/firmware
   SSVWRAP_COMMIT: c918aa7b7d500f02f163ece44f9d82a776fd24f9
@@ -92,11 +92,14 @@ jobs:
         run: |
           P=pkg
           V=$(echo $KREL | cut -d- -f1)
-          mkdir -p $P/DEBIAN $P/lib/modules/$KREL/extra $P/usr/share/tvbox-wrapfirst/rk322x
+          mkdir -p $P/DEBIAN $P/lib/modules/$KREL/extra $P/usr/share/tvbox-wrapfirst/rk322x $P/etc/modprobe.d
           cp ko/*.ko $P/lib/modules/$KREL/extra/
           cp dtbo/*.dtbo $P/usr/share/tvbox-wrapfirst/rk322x/
-          printf '#!/bin/sh\nset -e\n[ "$1" = configure ] && depmod %s || true\n' "$KREL" > $P/DEBIAN/postinst
-          chmod 755 $P/DEBIAN/postinst
+          install -m 0644 packages/rk322x/tvbox-rk322x.conf $P/etc/modprobe.d/tvbox-rk322x.conf
+          for s in postinst prerm; do
+            sed "s/@KREL@/$KREL/" packages/rk322x/$s > $P/DEBIAN/$s
+            chmod 755 $P/DEBIAN/$s
+          done
           cat > $P/DEBIAN/control <<EOF
           Package: tvbox-rk322x-drivers
           Version: ${V}+${IMGVER}
@@ -106,7 +109,8 @@ jobs:
           Description: Vendor drivers wrapped for Rockchip RK3228/RK3229 boxes on ${KREL}
            rkmpp (RKVDEC + VPU2/VEPU2), Mali-400 (r7p0 kernel side) and ssvwrap
            Wi-Fi (SSV6051 + SSV6256, firmware embedded), built against the exact kernel.
-           Modules and DT overlays only: nothing is enabled by this package yet.
+           On the internal system it enables the rk3229-mpp overlay and loads
+           ssvwrap and rkmppw from the next boot; Mali stays off until libmali.
           EOF
           sed -i 's/^          //' $P/DEBIAN/control
           dpkg-deb --root-owner-group -b $P tvbox-rk322x-drivers_${V}+${IMGVER}_armhf.deb
