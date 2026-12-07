@@ -60,14 +60,15 @@ function post_family_tweaks__vendorwrap_rk322x_config() {
 		# vendor drivers (tvbox-wrapfirst) instead of the mainline ones
 		blacklist hantro_vpu
 		blacklist rockchip_vdec
-		blacklist lima
 		blacklist ssv6051
 		blacklist ssv6xxx
 		blacklist ssv6x5x
 		blacklist rknand
+		# mali.ko (vendor GPU) is built but not loaded: it needs libmali, not shipped yet; lima stays
+		blacklist mali
 		options mali vw_gpu_hz=300000000
 	EOF
-	printf '%s\n' rkmppw mali > "${SDCARD}/etc/modules-load.d/vendorwrap.conf"
+	printf "%s\n" rkmppw > "${SDCARD}/etc/modules-load.d/vendorwrap.conf"
 	grep -qx rknandw "${SDCARD}/etc/initramfs-tools/modules" 2> /dev/null ||
 		echo rknandw >> "${SDCARD}/etc/initramfs-tools/modules"
 
