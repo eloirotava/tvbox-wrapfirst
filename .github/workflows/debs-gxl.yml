@@ -28,26 +28,27 @@ env:
 jobs:
   build:
     runs-on: ubuntu-24.04-arm
+    # same distribution and gcc (Debian trixie, 14.2) as Armbian's kernel
+    container: debian:trixie
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
       - name: Toolchain
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq build-essential bc bison flex libssl-dev libelf-dev device-tree-compiler zstd xz-utils
-      - name: Kernel headers (exact Armbian package)
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends build-essential bc bison flex libssl-dev libelf-dev \
+            device-tree-compiler zstd xz-utils kmod git curl ca-certificates file
+      - uses: actions/checkout@v4
+      - name: Kernel headers (exact Armbian package, installed as on a box)
         run: |
           curl -fsSL -o hdr.deb "$HEADERS_URL"
-          dpkg-deb -x hdr.deb hdr
-          H=$(ls -d hdr/usr/src/linux-headers-*)
-          echo "KDIR=$PWD/$H" >> $GITHUB_ENV
+          # its postinst builds the host tools (fixdep, modpost) the Armbian way
+          dpkg -i hdr.deb
+          H=$(dpkg -L $(dpkg-deb -f hdr.deb Package) | grep -E '^/usr/src/linux-headers-[^/]+$' | head -1)
+          echo "KDIR=$H" >> $GITHUB_ENV
           KREL=$(cat $H/include/config/kernel.release)
           echo "KREL=$KREL" >> $GITHUB_ENV
           echo "kernel: $KREL"
-          # host tools only (fixdep, modpost); no modules_prepare, it would
-          # rewrite the config and change struct module (BTF)
-          make -C $H M=scripts/basic -s
-          make -C $H M=scripts/mod -s
+          ls -la $H/scripts/mod/modpost $H/scripts/basic/fixdep
       - name: Build wrappers
         run: |
           set -x
