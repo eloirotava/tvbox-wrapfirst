@@ -77,7 +77,15 @@ jobs:
           # ssvwrap takes the two iComm wrappers from ../ (pinned inside its Makefile)
           git clone -q https://github.com/eloirotava/ssv6051-wrapper ssv6051-wrapper
           git clone -q https://github.com/eloirotava/ssv6x5x-wrapper ssv6x5x-wrapper
-          make -C w-ssvwrap KDIR=$KDIR $KMAKE MINIMO=1 SRC51=$PWD/ssv6051-wrapper SRC65=$PWD/ssv6x5x-wrapper
+          # firmware + .cfg embedded (standalone .ko), the same files the boxes
+          # run, from those two repos at the revisions ssvwrap pins
+          git -C ssv6051-wrapper checkout -q 96fbc43
+          git -C ssv6x5x-wrapper checkout -q 22e9a99
+          mkdir -p ssvfw
+          cp ssv6051-wrapper/vendor/firmware/ssv6051-sw.bin ssv6051-wrapper/config/ssv6051-wifi.cfg \
+             ssv6x5x-wrapper/vendor/image/ssv6x5x-sw.bin ssv6x5x-wrapper/config/ssv6x5x-wifi.cfg ssvfw/
+          (cd ssvfw && sha256sum -c $GITHUB_WORKSPACE/packages/ssvfw.sha256)
+          make -C w-ssvwrap KDIR=$KDIR $KMAKE MINIMO=1 EMBUTIR=1 FWDIR=$PWD/ssvfw SRC51=$PWD/ssv6051-wrapper SRC65=$PWD/ssv6x5x-wrapper
           cp $(ls w-ssvwrap/out/*/mod/ssvwrap-s.ko | head -1) w-ssvwrap/ssvwrap.ko
           for k in $(find w-amlsdio-wrapper/build w-amports-s805/build w-amlaudio-s805/build w-mali-utgard-wrapper/build -name '*.ko') w-ssvwrap/ssvwrap.ko; do
             arm-linux-gnueabihf-strip --strip-debug -o ko/$(basename $k) $k
