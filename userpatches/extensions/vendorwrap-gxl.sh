@@ -8,6 +8,7 @@
 
 declare -g VW_AMVDEC_COMMIT="285c771c63e639b4ef3bd680cfd363e0a8df8a4f"
 declare -g VW_MALI_COMMIT="177cbfb2b1f86a6a4eac9f0bb142aa6d972150d9"
+declare -g VW_VENDORWRAP_COMMIT="24493a6493f0a05ab74fbe9ee4bb2f4cb8adcd77" # shared compat headers for mali
 declare -g VW_SSVWRAP_COMMIT="24fd5717052a602cd0d2edae335d4e9f3d462c32"
 # video_ucode.bin (Amlogic, proprietary): fetched at build time and embedded
 # (zstd) in firmware.ko, like the Wi-Fi firmware in ssvwrap; a file in
@@ -41,7 +42,8 @@ function pre_package_kernel_image__vendorwrap_gxl_modules() {
 	run_host_command_logged cp "${src}/dts/gxl-amvdec.dts" "${SRC}/cache/vendorwrap-gxl/"
 
 	src="$(vw_gxl_fetch mali-utgard-wrapper "${VW_MALI_COMMIT}")" || exit_with_error "vendorwrap: fetch mali-utgard-wrapper"
-	run_host_command_logged make -C "${src}" ${kmake}
+	declare vw; vw="$(vw_gxl_fetch vendorwrap "${VW_VENDORWRAP_COMMIT}")" || exit_with_error "vendorwrap: fetch vendorwrap"
+	run_host_command_logged make -C "${src}" ${kmake} VENDORWRAP="${vw}"
 	run_host_command_logged "${KERNEL_COMPILER}strip" --strip-debug -o "${extra}/mali.ko" "${src}/build/mali.ko"
 
 	src="$(vw_gxl_fetch ssvwrap "${VW_SSVWRAP_COMMIT}")" || exit_with_error "vendorwrap: fetch ssvwrap"
