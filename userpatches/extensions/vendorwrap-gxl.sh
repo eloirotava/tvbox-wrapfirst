@@ -6,11 +6,14 @@
 #   ssvwrap  iComm SSV6051/SSV6256 Wi-Fi
 # Enable with ENABLE_EXTENSIONS=vendorwrap-gxl
 
-declare -g VW_AMVDEC_COMMIT="545c9e8b607e0a5596e8a0c231b493c1950e7066"
+declare -g VW_AMVDEC_COMMIT="285c771c63e639b4ef3bd680cfd363e0a8df8a4f"
 declare -g VW_MALI_COMMIT="177cbfb2b1f86a6a4eac9f0bb142aa6d972150d9"
 declare -g VW_SSVWRAP_COMMIT="24fd5717052a602cd0d2edae335d4e9f3d462c32"
-# video_ucode.bin (Amlogic, proprietary) is installed by the VPU package:
-# CoreELEC/media_modules-aml 59a6526d firmware/video_ucode.bin, sha256 9d87cea2...
+# video_ucode.bin (Amlogic, proprietary): fetched at build time and embedded
+# (zstd) in firmware.ko, like the Wi-Fi firmware in ssvwrap; a file in
+# /lib/firmware/video/ still takes priority.
+declare -g VW_UCODE_URL="https://raw.githubusercontent.com/CoreELEC/media_modules-aml/59a6526d4de7b005759dad4fa181456b4916cd82/firmware/video_ucode.bin"
+declare -g VW_UCODE_SHA256="9d87cea2b474a00dc2cd42cc7dd32af4b0cd5b0144ed7b444a295afc1359a501"
 declare -g VW_GXL_DTB="meson-gxl-s905x-p212"
 
 function vw_gxl_fetch() {
@@ -27,8 +30,11 @@ function pre_package_kernel_image__vendorwrap_gxl_modules() {
 	declare src ko
 	run_host_command_logged mkdir -p "${extra}" "${SRC}/cache/vendorwrap-gxl"
 
+	declare ucode="${SRC}/cache/vendorwrap-gxl/video_ucode.bin"
+	run_host_command_logged curl -fsSL -o "${ucode}" "${VW_UCODE_URL}"
+	echo "${VW_UCODE_SHA256}  ${ucode}" | sha256sum -c - || exit_with_error "vendorwrap-gxl: video_ucode.bin checksum"
 	src="$(vw_gxl_fetch amvdec-wrapper "${VW_AMVDEC_COMMIT}")" || exit_with_error "vendorwrap: fetch amvdec-wrapper"
-	run_host_command_logged make -C "${src}" ${kmake}
+	run_host_command_logged make -C "${src}" ${kmake} UCODE="${ucode}"
 	for ko in $(find "${src}/build/infra" "${src}/build/media" -name '*.ko'); do
 		run_host_command_logged "${KERNEL_COMPILER}strip" --strip-debug -o "${extra}/$(basename "${ko}")" "${ko}"
 	done
