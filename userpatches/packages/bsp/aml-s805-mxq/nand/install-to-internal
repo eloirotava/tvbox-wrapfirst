@@ -17,12 +17,12 @@
 # which mainline does not have.
 #
 # With the box booted from the SD card:
-#   nand-install [--dtb NAME]          show what it would do
-#   nand-install [--dtb NAME] write    write it
+#   install-to-internal [--dtb NAME]          show what it would do
+#   install-to-internal [--dtb NAME] write    write it
 #
 # The boot.img dtb defaults to the MXQ with NAND and SD slot
 # (meson8b-mxq-nand.dtb). On a box with the SSV6051 Wi-Fi:
-#   nand-install --dtb meson8b-mxq-nand-ssv6051.dtb write
+#   install-to-internal --dtb meson8b-mxq-nand-ssv6051.dtb write
 set -eu
 
 KIT=/usr/local/lib/mxq-nand
