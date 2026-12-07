@@ -1,0 +1,63 @@
+#!/usr/bin/env python3
+"""s805-update-boot DTB: rewrite the NAND boot.img (/dev/boot) of an MXQ S805
+with another dtb, keeping its kernel and initrd.
+
+The kernel and the minimal initrd are taken from the boot.img that is in
+/dev/boot now (written by install-to-internal); only the dtb changes. The new
+image is read back and compared before the script reports success.
+"""
+import hashlib, os, struct, subprocess, sys
+
+BOOT = "/dev/boot"
+PACK = "/usr/local/lib/mxq-nand/pack-bootimg.py"
+WORK = "/tmp/s805-update-boot"
+MAX_BOOT = 16 * 1024 * 1024
+
+
+def die(msg):
+    sys.exit("s805-update-boot: " + msg)
+
+
+if len(sys.argv) != 2:
+    die("usage: s805-update-boot <dtb>")
+dtb = sys.argv[1]
+if not os.path.isfile(dtb):
+    die(f"{dtb} not found")
+if not os.path.exists(BOOT):
+    die(f"{BOOT} missing (amlnf not loaded? this runs on the NAND system)")
+if not os.path.isfile(PACK):
+    die(f"{PACK} missing")
+
+with open(BOOT, "rb") as f:
+    hdr = f.read(2048)
+    if hdr[:8] != b"ANDROID!":
+        die(f"{BOOT} does not hold an Android boot.img")
+    ksize, _, rsize, _, ssize, _, _, page = struct.unpack("<8I", hdr[8:40])
+    if page != 2048:
+        die(f"unexpected page size {page}")
+    pad = lambda n: (n + page - 1) // page * page
+    f.seek(page)
+    kernel = f.read(ksize)
+    f.seek(page + pad(ksize))
+    ramdisk = f.read(rsize)
+
+os.makedirs(WORK, exist_ok=True)
+kp, rp, out = f"{WORK}/uImage", f"{WORK}/initrd.img", f"{WORK}/boot.img"
+open(kp, "wb").write(kernel)
+open(rp, "wb").write(ramdisk)
+# pack-bootimg.py checks the uImage size and CRCs and the dtb magic
+subprocess.run(["python3", PACK, kp, rp, dtb, out, "tvbox-wrapfirst"], check=True)
+img = open(out, "rb").read()
+if len(img) > MAX_BOOT:
+    die(f"boot.img is {len(img)} bytes, over the 16 MB window")
+
+want = hashlib.sha256(img).hexdigest()
+with open(BOOT, "r+b") as f:
+    f.write(img)
+    f.flush()
+    os.fsync(f.fileno())
+with open(BOOT, "rb") as f:
+    got = hashlib.sha256(f.read(len(img))).hexdigest()
+if got != want:
+    die(f"{BOOT} read back does not match (wanted {want}, got {got})")
+print(f"s805-update-boot: {BOOT} rewritten with {os.path.basename(dtb)}, kernel and initrd kept ({got[:16]})")

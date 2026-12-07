@@ -97,21 +97,27 @@ jobs:
         run: |
           P=pkg
           V=$(echo $KREL | cut -d- -f1)
-          mkdir -p $P/DEBIAN $P/lib/modules/$KREL/extra $P/usr/share/tvbox-wrapfirst/s805
+          mkdir -p $P/DEBIAN $P/lib/modules/$KREL/extra $P/usr/share/tvbox-wrapfirst/s805 $P/usr/sbin $P/etc/modprobe.d
           cp ko/*.ko $P/lib/modules/$KREL/extra/
           cp dtbo/*.dtbo $P/usr/share/tvbox-wrapfirst/s805/
-          printf '#!/bin/sh\nset -e\n[ "$1" = configure ] && depmod %s || true\n' "$KREL" > $P/DEBIAN/postinst
-          chmod 755 $P/DEBIAN/postinst
+          install -m 0755 packages/s805/s805-update-boot $P/usr/sbin/s805-update-boot
+          install -m 0644 packages/s805/tvbox-s805.conf $P/etc/modprobe.d/tvbox-s805.conf
+          for s in postinst prerm; do
+            sed "s/@KREL@/$KREL/" packages/s805/$s > $P/DEBIAN/$s
+            chmod 755 $P/DEBIAN/$s
+          done
           cat > $P/DEBIAN/control <<EOF
           Package: tvbox-s805-drivers
           Version: ${V}+${IMGVER}
           Architecture: armhf
           Maintainer: tvbox-wrapfirst
-          Depends: ${IMGPKG} (= ${IMGVER})
+          Depends: ${IMGPKG} (= ${IMGVER}), device-tree-compiler, python3
           Description: Vendor drivers wrapped for the Amlogic S805 (MXQ) on ${KREL}
-           aml_sdio (SD + SDIO Wi-Fi), amports (VPU), I2S/HDMI audio, Mali-450
-           (r7p0 kernel side) and ssvwrap Wi-Fi (SSV6051 + SSV6256), built against the exact kernel.
-           Modules and DT overlays only: nothing is enabled by this package yet.
+           aml_sdio (SD + SDIO Wi-Fi), amports (VPU), I2S/HDMI audio and ssvwrap
+           Wi-Fi (SSV6051 + SSV6256, firmware embedded), built against the exact
+           kernel. On the NAND system it puts the aml_sdio node in the boot dtb
+           (/dev/boot) and loads the drivers from the next boot. Mali-450 (r7p0
+           kernel side) is shipped but stays off until libmali is packaged.
           EOF
           sed -i 's/^          //' $P/DEBIAN/control
           dpkg-deb --root-owner-group -b $P tvbox-s805-drivers_${V}+${IMGVER}_armhf.deb
