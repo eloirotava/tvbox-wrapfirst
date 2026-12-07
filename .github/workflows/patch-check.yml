@@ -1,0 +1,31 @@
+name: meson8b patch check
+
+# How much of the meson8b patch set still applies on a newer kernel.
+# Cheap (no build): shows the size of a rebase before doing it.
+on:
+  workflow_dispatch:
+    inputs:
+      kernel:
+        description: "linux-stable branch or tag"
+        default: "linux-7.3.y"
+  push:
+    paths:
+      - "userpatches/kernel/archive/meson-*/**"
+      - "tools/patch-check.sh"
+      - ".github/workflows/patch-check.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply meson-7.2 patches on ${{ inputs.kernel || 'linux-7.3.y' }}
+        run: sh tools/patch-check.sh userpatches/kernel/archive/meson-7.2 "${{ inputs.kernel || 'linux-7.3.y' }}" | tee patch-check.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: patch-check
+          path: patch-check.txt
