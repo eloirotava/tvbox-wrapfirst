@@ -100,7 +100,7 @@ jobs:
             sed "s/@KREL@/$KREL/" packages/s805/$s > $P/DEBIAN/$s
             chmod 755 $P/DEBIAN/$s
           done
-          sh packages/mali/add-libmali.sh $P arm-linux-gnueabihf libmali-utgard-450-r7p0-gbm.so 19b209307d9341c8d71a0b526624bd1d0363ae365870825eca940594ec0a9d6e
+          sh packages/mali/add-libmali.sh $P arm-linux-gnueabihf libmali-utgard-450-r7p0-gbm.so 19b209307d9341c8d71a0b526624bd1d0363ae365870825eca940594ec0a9d6e tvbox-s805-drivers
           cat > $P/DEBIAN/control <<EOF
           Package: tvbox-s805-drivers
           Version: ${V}+${IMGVER}

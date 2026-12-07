@@ -1,21 +1,22 @@
 #!/bin/sh
-# add-libmali.sh PKGDIR TRIPLET NAME SHA256
-# Puts Rockchip's libmali (Utgard r7p0, GBM) into a package tree:
-#   /usr/lib/TRIPLET/mali/libmali.so + libEGL.so.1, libGLESv2.so.2, libgbm.so.1
-#   /etc/ld.so.conf.d/00-tvbox-mali.conf (ahead of the system libdir, so these
-#   names resolve to libmali without touching Mesa's packages)
-#   udev rule for /dev/mali
+# add-libmali.sh PKGDIR TRIPLET NAME SHA256 PACKAGE
+# Puts Rockchip's libmali (Utgard r7p0, GBM) into a driver package:
+#   /usr/lib/TRIPLET/mali/libmali.so
+#   /usr/lib/TRIPLET/{libEGL.so.1,libGLESv2.so.2,libgbm.so.1} -> mali/libmali.so
+# Those three names are dpkg-diverted (preinst), so Mesa/glvnd can still be
+# installed later (Kodi, RetroArch depend on libegl1): their files land as
+# *.mesa and programs load libmali. Removing the package gives them back.
 # Source: github.com/JeffyCN/mirrors, branch libmali, pinned commit.
 set -eu
-P=$1 T=$2 N=$3 S=$4
+P=$1 T=$2 N=$3 S=$4 PKG=$5
 C=34f626298b0e8f884545365b66bb47678266e8d7
-D=/usr/lib/$T/mali
-mkdir -p "$P$D" "$P/etc/ld.so.conf.d" "$P/usr/lib/udev/rules.d"
-curl -fsSL -o "$P$D/libmali.so" "https://raw.githubusercontent.com/JeffyCN/mirrors/$C/lib/$T/$N"
-echo "$S  $P$D/libmali.so" | sha256sum -c -
+L=/usr/lib/$T
+mkdir -p "$P$L/mali" "$P/usr/lib/udev/rules.d" "$P/DEBIAN"
+curl -fsSL -o "$P$L/mali/libmali.so" "https://raw.githubusercontent.com/JeffyCN/mirrors/$C/lib/$T/$N"
+echo "$S  $P$L/mali/libmali.so" | sha256sum -c -
 # glibc 2.41 refuses to load a library that asks for an executable stack:
 # clear PF_X in its PT_GNU_STACK header (the code does not need it)
-python3 - "$P$D/libmali.so" <<'EOF'
+python3 - "$P$L/mali/libmali.so" <<'EOF'
 import struct, sys
 p = sys.argv[1]
 b = bytearray(open(p, "rb").read())
@@ -34,7 +35,32 @@ for i in range(phnum):
         print("PT_GNU_STACK flags", hex(f), "->", hex(f & ~1))
 open(p, "wb").write(b)
 EOF
-for l in libEGL.so.1 libGLESv2.so.2 libgbm.so.1; do ln -sf libmali.so "$P$D/$l"; done
-echo "$D" > "$P/etc/ld.so.conf.d/00-tvbox-mali.conf"
+NAMES="libEGL.so.1 libGLESv2.so.2 libgbm.so.1"
+for l in $NAMES; do ln -sf mali/libmali.so "$P$L/$l"; done
 install -m 0644 "$(dirname "$0")/60-mali.rules" "$P/usr/lib/udev/rules.d/60-mali.rules"
-ls -la "$P$D"
+
+cat > "$P/DEBIAN/preinst" <<EOF
+#!/bin/sh
+# $PKG preinst: libmali takes the GL names; Mesa's files (if any, now or later) go to *.mesa
+set -e
+case "\$1" in install|upgrade)
+	for l in $NAMES; do
+		dpkg-divert --package $PKG --add --rename --divert $L/\$l.mesa $L/\$l
+	done ;;
+esac
+exit 0
+EOF
+cat > "$P/DEBIAN/postrm" <<EOF
+#!/bin/sh
+# $PKG postrm: give the GL names back to Mesa
+set -e
+case "\$1" in remove|purge|abort-install|abort-upgrade)
+	for l in $NAMES; do
+		dpkg-divert --package $PKG --remove --rename --divert $L/\$l.mesa $L/\$l
+	done
+	ldconfig ;;
+esac
+exit 0
+EOF
+chmod 755 "$P/DEBIAN/preinst" "$P/DEBIAN/postrm"
+ls -la "$P$L/mali" "$P$L" | grep -E "mali|libEGL|libGLES|libgbm"
