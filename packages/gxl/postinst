@@ -28,5 +28,6 @@ BASE=/boot${FDT#/boot}
 OUT=${BASE%.dtb}-amvdec.dtb
 fdtoverlay -i "$BASE" -o "$OUT" "$OVL"
 sed -i "s|\(^[[:space:]]*[Ff][Dd][Tt][[:space:]]\+\).*|\1${OUT#/boot}|" "$EXT"
-printf '%s\n' amvdec_ports ssvwrap > /etc/modules-load.d/tvbox-gxl.conf
-echo "tvbox-gxl-drivers: enabled ($(grep -iE '^[[:space:]]*fdt[[:space:]]' "$EXT" | tr -s ' ')); reboot to use them (video, Wi-Fi)."
+printf '%s\n' amvdec_ports ssvwrap mali > /etc/modules-load.d/tvbox-gxl.conf
+ldconfig
+echo "tvbox-gxl-drivers: enabled ($(grep -iE '^[[:space:]]*fdt[[:space:]]' "$EXT" | tr -s ' ')); reboot to use them (video, Wi-Fi, GPU)."

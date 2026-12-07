@@ -100,12 +100,13 @@ jobs:
             sed "s/@KREL@/$KREL/" packages/s805/$s > $P/DEBIAN/$s
             chmod 755 $P/DEBIAN/$s
           done
+          sh packages/mali/add-libmali.sh $P arm-linux-gnueabihf libmali-utgard-450-r7p0-gbm.so 19b209307d9341c8d71a0b526624bd1d0363ae365870825eca940594ec0a9d6e
           cat > $P/DEBIAN/control <<EOF
           Package: tvbox-s805-drivers
           Version: ${V}+${IMGVER}
           Architecture: armhf
           Maintainer: tvbox-wrapfirst
-          Depends: ${IMGPKG} (= ${IMGVER}), device-tree-compiler, python3
+          Depends: ${IMGPKG} (= ${IMGVER}), device-tree-compiler, python3, libdrm2
           Description: Vendor drivers wrapped for the Amlogic S805 (MXQ) on ${KREL}
            aml_sdio (SD + SDIO Wi-Fi), amports (VPU), I2S/HDMI audio and ssvwrap
            Wi-Fi (SSV6051 + SSV6256, firmware embedded), built against the exact

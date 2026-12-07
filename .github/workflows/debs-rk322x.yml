@@ -94,12 +94,13 @@ jobs:
             sed "s/@KREL@/$KREL/" packages/rk322x/$s > $P/DEBIAN/$s
             chmod 755 $P/DEBIAN/$s
           done
+          sh packages/mali/add-libmali.sh $P arm-linux-gnueabihf libmali-utgard-400-r7p0-r1p1-gbm.so a4080756b7e0ab157aaf2a5281287ea56038c14b45aac6a7308ccd1aa9d332fa
           cat > $P/DEBIAN/control <<EOF
           Package: tvbox-rk322x-drivers
           Version: ${V}+${IMGVER}
           Architecture: armhf
           Maintainer: tvbox-wrapfirst
-          Depends: ${IMGPKG} (= ${IMGVER})
+          Depends: ${IMGPKG} (= ${IMGVER}), libdrm2
           Description: Vendor drivers wrapped for Rockchip RK3228/RK3229 boxes on ${KREL}
            rkmpp (RKVDEC + VPU2/VEPU2), Mali-400 (r7p0 kernel side) and ssvwrap
            Wi-Fi (SSV6051 + SSV6256, firmware embedded), built against the exact kernel.

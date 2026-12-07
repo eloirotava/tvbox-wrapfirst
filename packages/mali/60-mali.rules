@@ -1,0 +1,2 @@
+# vendor Mali kernel driver: the GPU device for the video group (as /dev/dri)
+KERNEL=="mali", MODE="0660", GROUP="video"

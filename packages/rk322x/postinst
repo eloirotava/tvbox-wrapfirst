@@ -23,5 +23,6 @@ if grep -q '^user_overlays=' "$ENV"; then
 else
 	echo "user_overlays=rk3229-mpp" >> "$ENV"
 fi
-printf '%s\n' ssvwrap rkmppw > /etc/modules-load.d/tvbox-rk322x.conf
-echo "tvbox-rk322x-drivers: enabled ($(grep '^user_overlays=' "$ENV")); reboot to use them (Wi-Fi, video)."
+printf '%s\n' ssvwrap rkmppw mali > /etc/modules-load.d/tvbox-rk322x.conf
+ldconfig
+echo "tvbox-rk322x-drivers: enabled ($(grep '^user_overlays=' "$ENV")); reboot to use them (Wi-Fi, video, GPU)."
