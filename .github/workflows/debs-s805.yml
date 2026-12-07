@@ -1,0 +1,110 @@
+name: S805 driver packages (against an S805 image build)
+
+# Step 2: the vendor wrappers built against the linux-headers that an S805
+# image build (build-s805.yml) produced, so they match that kernel exactly.
+# Cross-built in Debian trixie (same gcc 14 as the kernel).
+on:
+  workflow_dispatch:
+    inputs:
+      image_run:
+        description: "run id of the build-s805.yml run whose headers to use"
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  AMLSDIO_COMMIT: 07caa7c114cfcbdf76b303b9e7ad8a6efa992100
+  AMPORTS_COMMIT: 849448ee87af05f780b061868654c2b4089b6104
+  AMLAUDIO_COMMIT: 37e52569c2f6a15c25cb766a0350329022f06998
+  MALI_COMMIT: c045fb37ff072f8980efaf1a82ebf5a57f590c51
+  SSV6XXX_COMMIT: 6f740973a6513b10b2a15fc527d0d5e80772dbd7
+  KMAKE: ARCH=arm CROSS_COMPILE=arm-linux-gnueabihf-
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    timeout-minutes: 60
+    steps:
+      - name: Toolchain
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends build-essential gcc-arm-linux-gnueabihf bc bison flex \
+            libssl-dev libelf-dev device-tree-compiler kmod git curl ca-certificates file python3 pahole cpio xz-utils zstd
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: aml-s805-mxq-edge-trixie-minimal
+          run-id: ${{ inputs.image_run }}
+          github-token: ${{ github.token }}
+          path: image
+      - name: Kernel headers of that build (host tools cross-prepared)
+        run: |
+          ls image
+          HDR=$(ls image/linux-headers-*.deb)
+          IMG=$(ls image/linux-image-*.deb)
+          dpkg-deb -x $HDR hdr
+          H=$(ls -d $PWD/hdr/usr/src/linux-headers-*)
+          KREL=$(cat $H/include/config/kernel.release)
+          echo "KDIR=$H" >> $GITHUB_ENV
+          echo "KREL=$KREL" >> $GITHUB_ENV
+          echo "IMGPKG=$(dpkg-deb -f $IMG Package)" >> $GITHUB_ENV
+          echo "IMGVER=$(dpkg-deb -f $IMG Version)" >> $GITHUB_ENV
+          cd $H
+          # same steps as the package's postinst, for ARCH=arm
+          make $KMAKE olddefconfig
+          make $KMAKE -j$(nproc) scripts
+          make $KMAKE -j$(nproc) M=scripts/mod
+          [ -f include/generated/.armbian-build.tar.gz ] && tar -xzf include/generated/.armbian-build.tar.gz || true
+          echo "kernel: $KREL"
+      - name: Build wrappers
+        run: |
+          set -x
+          mkdir -p ko dtbo
+          get() { git clone -q https://github.com/eloirotava/$1 w-$1 && git -C w-$1 checkout -q $2; }
+          get amlsdio-wrapper $AMLSDIO_COMMIT
+          make -C w-amlsdio-wrapper KDIR=$KDIR $KMAKE
+          get amports-s805 $AMPORTS_COMMIT
+          make -C w-amports-s805 KDIR=$KDIR $KMAKE
+          get amlaudio-s805 $AMLAUDIO_COMMIT
+          make -C w-amlaudio-s805 KDIR=$KDIR $KMAKE
+          get mali-utgard-wrapper $MALI_COMMIT
+          make -C w-mali-utgard-wrapper KDIR=$KDIR $KMAKE
+          get ssv6xxx $SSV6XXX_COMMIT
+          make -C $KDIR $KMAKE M=$PWD/w-ssv6xxx CONFIG_SSV6XXX=m modules
+          for k in $(find w-amlsdio-wrapper/build w-amports-s805/build w-amlaudio-s805/build w-mali-utgard-wrapper/build w-ssv6xxx -name '*.ko'); do
+            arm-linux-gnueabihf-strip --strip-debug -o ko/$(basename $k) $k
+          done
+          find w-amlsdio-wrapper/build w-amports-s805/build w-amlaudio-s805/build -name '*.dtbo' -exec cp {} dtbo/ \;
+          ls -la ko dtbo
+          for k in ko/*.ko; do modinfo -F vermagic $k | grep -q "^$KREL " || { echo "wrong vermagic: $k"; exit 1; }; done
+      - name: Package
+        run: |
+          P=pkg
+          V=$(echo $KREL | cut -d- -f1)
+          mkdir -p $P/DEBIAN $P/lib/modules/$KREL/extra $P/usr/share/tvbox-wrapfirst/s805
+          cp ko/*.ko $P/lib/modules/$KREL/extra/
+          cp dtbo/*.dtbo $P/usr/share/tvbox-wrapfirst/s805/
+          printf '#!/bin/sh\nset -e\n[ "$1" = configure ] && depmod %s || true\n' "$KREL" > $P/DEBIAN/postinst
+          chmod 755 $P/DEBIAN/postinst
+          cat > $P/DEBIAN/control <<EOF
+          Package: tvbox-s805-drivers
+          Version: ${V}+${IMGVER}
+          Architecture: armhf
+          Maintainer: tvbox-wrapfirst
+          Depends: ${IMGPKG} (= ${IMGVER})
+          Description: Vendor drivers wrapped for the Amlogic S805 (MXQ) on ${KREL}
+           aml_sdio (SD + SDIO Wi-Fi), amports (VPU), I2S/HDMI audio, Mali-450
+           (r7p0 kernel side) and ssv6xxx Wi-Fi, built against the exact kernel.
+           Modules and DT overlays only: nothing is enabled by this package yet.
+          EOF
+          sed -i 's/^          //' $P/DEBIAN/control
+          dpkg-deb --root-owner-group -b $P tvbox-s805-drivers_${V}+${IMGVER}_armhf.deb
+          dpkg-deb -I tvbox-s805-drivers_*.deb
+          dpkg-deb -c tvbox-s805-drivers_*.deb
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tvbox-s805-drivers
+          path: tvbox-s805-drivers_*.deb
