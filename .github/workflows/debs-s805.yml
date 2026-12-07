@@ -20,7 +20,7 @@ env:
   AMLAUDIO_COMMIT: 37e52569c2f6a15c25cb766a0350329022f06998
   MALI_COMMIT: c045fb37ff072f8980efaf1a82ebf5a57f590c51
   # Wi-Fi: ssvwrap (iComm 6051 + 6256 originals in one .ko), firmware from /lib/firmware
-  SSVWRAP_COMMIT: 24fd5717052a602cd0d2edae335d4e9f3d462c32
+  SSVWRAP_COMMIT: ca75f9ec29b9ce23601950a32b81e3cddb908d5c
   KMAKE: ARCH=arm CROSS_COMPILE=arm-linux-gnueabihf-
 
 jobs:
@@ -85,8 +85,7 @@ jobs:
           cp ssv6051-wrapper/vendor/firmware/ssv6051-sw.bin ssv6051-wrapper/config/ssv6051-wifi.cfg \
              ssv6x5x-wrapper/vendor/image/ssv6x5x-sw.bin ssv6x5x-wrapper/config/ssv6x5x-wifi.cfg ssvfw/
           (cd ssvfw && sha256sum -c $GITHUB_WORKSPACE/packages/ssvfw.sha256)
-          # REV65: 6256 wrapper with the MAC80211_DEBUGFS fix for 6.12+ (on top of the 22e9a99 ssvwrap pins)
-          make -C w-ssvwrap KDIR=$KDIR $KMAKE MINIMO=1 EMBUTIR=1 FWDIR=$PWD/ssvfw SRC51=$PWD/ssv6051-wrapper SRC65=$PWD/ssv6x5x-wrapper REV65=8213f7a
+          make -C w-ssvwrap KDIR=$KDIR $KMAKE MINIMO=1 EMBUTIR=1 FWDIR=$PWD/ssvfw SRC51=$PWD/ssv6051-wrapper SRC65=$PWD/ssv6x5x-wrapper
           cp $(ls w-ssvwrap/out/*/mod/ssvwrap-s.ko | head -1) w-ssvwrap/ssvwrap.ko
           for k in $(find w-amlsdio-wrapper/build w-amports-s805/build w-amlaudio-s805/build w-mali-utgard-wrapper/build -name '*.ko') w-ssvwrap/ssvwrap.ko; do
             arm-linux-gnueabihf-strip --strip-debug -o ko/$(basename $k) $k
