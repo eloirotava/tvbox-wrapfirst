@@ -97,6 +97,9 @@ jobs:
           install -m 0755 packages/s805/s805-update-boot $P/usr/sbin/s805-update-boot
           install -m 0644 packages/s805/tvbox-s805.conf $P/etc/modprobe.d/tvbox-s805.conf
           install -D -m 0644 packages/s805/tvbox-s805-gpu.service $P/usr/lib/systemd/system/tvbox-s805-gpu.service
+          install -D -m 0644 packages/s805/tvbox-s805-video.service $P/usr/lib/systemd/system/tvbox-s805-video.service
+          install -D -m 0644 packages/s805/60-tvbox-s805-card0.rules $P/usr/lib/udev/rules.d/60-tvbox-s805-card0.rules
+          dtc -@ -q -I dts -O dtb -o $P/usr/share/tvbox-wrapfirst/s805/cma-s805-mxq.dtbo packages/s805/cma-s805-mxq.dtso
           for s in postinst prerm; do
             sed "s/@KREL@/$KREL/" packages/s805/$s > $P/DEBIAN/$s
             chmod 755 $P/DEBIAN/$s

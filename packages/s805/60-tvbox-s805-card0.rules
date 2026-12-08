@@ -1,0 +1,2 @@
+# libmali opens /dev/dri/card0 by name; on the S805 meson-drm is card1
+SUBSYSTEM=="drm", KERNEL=="card1", SYMLINK+="dri/card0"

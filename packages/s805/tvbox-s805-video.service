@@ -1,0 +1,10 @@
+[Unit]
+Description=S805 video path: decoder straight to amvideo (this amports has no ppmgr)
+After=systemd-modules-load.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'for i in $(seq 1 60); do [ -e /sys/class/vfm/map ] && break; sleep 1; done; echo "rm default" > /sys/class/vfm/map; echo "add default decoder amvideo" > /sys/class/vfm/map'
+
+[Install]
+WantedBy=multi-user.target
