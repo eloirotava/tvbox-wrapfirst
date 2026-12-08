@@ -30,7 +30,7 @@ jobs:
       - name: Toolchain
         run: |
           apt-get update -qq
-          apt-get install -y -qq --no-install-recommends build-essential gcc-arm-linux-gnueabihf bc bison flex \
+          apt-get install -y -qq --no-install-recommends build-essential gcc-arm-linux-gnueabihf libc6-dev-armhf-cross bc bison flex \
             libssl-dev libelf-dev device-tree-compiler kmod git curl ca-certificates file python3 pahole cpio xz-utils zstd
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
