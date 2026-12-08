@@ -96,6 +96,7 @@ jobs:
           cp dtbo/*.dtbo $P/usr/share/tvbox-wrapfirst/s805/
           install -m 0755 packages/s805/s805-update-boot $P/usr/sbin/s805-update-boot
           install -m 0644 packages/s805/tvbox-s805.conf $P/etc/modprobe.d/tvbox-s805.conf
+          install -D -m 0644 packages/s805/tvbox-s805-gpu.service $P/usr/lib/systemd/system/tvbox-s805-gpu.service
           for s in postinst prerm; do
             sed "s/@KREL@/$KREL/" packages/s805/$s > $P/DEBIAN/$s
             chmod 755 $P/DEBIAN/$s

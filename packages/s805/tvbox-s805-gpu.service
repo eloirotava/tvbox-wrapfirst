@@ -1,0 +1,12 @@
+[Unit]
+Description=Free the S805 GPU from lima (built into the kernel) so mali.ko can take it
+DefaultDependencies=no
+Before=systemd-modules-load.service
+ConditionPathExists=/sys/bus/platform/drivers/lima
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'for g in /sys/bus/platform/drivers/lima/*.gpu; do [ -e "$g" ] && echo "$${g##*/}" > /sys/bus/platform/drivers/lima/unbind; done; true'
+
+[Install]
+WantedBy=sysinit.target

@@ -21,5 +21,7 @@ OUT=/usr/share/tvbox-wrapfirst/s805/meson8b-mxq-nand-vendor.dtb
 fdtoverlay -i "$BASE" -o "$OUT" "$OVL"
 s805-update-boot --dtb "$OUT"
 printf '%s\n' aml_sdio_w ssvwrap amvdecw amlaudiow mali > /etc/modules-load.d/tvbox-s805.conf
+# lima is built into this kernel: free the GPU for mali before the modules load
+systemctl enable tvbox-s805-gpu.service >/dev/null 2>&1 || true
 ldconfig
 echo "tvbox-s805-drivers: enabled; reboot to use them (SD + Wi-Fi, video, HDMI audio, GPU)."
