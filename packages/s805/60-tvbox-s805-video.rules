@@ -1,0 +1,3 @@
+# amvdecw (amports 3.10): stream, video layer and picture devices for the video
+# group, so players that run as a user (Kodi's AMLCodec) can open them
+KERNEL=="amstream_*|amvideo|amvideo_poll|amvecm|amaudio*", MODE="0660", GROUP="video"
