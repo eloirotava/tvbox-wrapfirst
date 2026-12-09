@@ -115,8 +115,8 @@ jobs:
            aml_sdio (SD + SDIO Wi-Fi), amports (VPU), I2S/HDMI audio and ssvwrap
            Wi-Fi (SSV6051 + SSV6256, firmware embedded), built against the exact
            kernel. On the NAND system it puts the aml_sdio node in the boot dtb
-           (/dev/boot) and loads the drivers from the next boot. Mali-450 (r7p0
-           kernel side) is shipped but stays off until libmali is packaged.
+           (/dev/boot) and loads the drivers from the next boot. Mali-450: r7p0
+           kernel driver plus ARM's libmali (GBM) under the system GL names.
           EOF
           sed -i 's/^          //' $P/DEBIAN/control
           dpkg-deb --root-owner-group -b $P tvbox-s805-drivers_${V}+${IMGVER}_armhf.deb

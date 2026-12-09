@@ -15,6 +15,12 @@ L=/usr/lib/$T
 mkdir -p "$P$L/mali" "$P/usr/lib/udev/rules.d" "$P/DEBIAN"
 curl -fsSL -o "$P$L/mali/libmali.so" "https://raw.githubusercontent.com/JeffyCN/mirrors/$C/lib/$T/$N"
 echo "$S  $P$L/mali/libmali.so" | sha256sum -c -
+# ARM's licence for the userspace driver: redistribution must carry a copy (clause 1.2)
+D=$P/usr/share/doc/$PKG
+mkdir -p "$D"
+curl -fsSL -o "$D/libmali-END_USER_LICENCE_AGREEMENT.txt" \
+	"https://raw.githubusercontent.com/JeffyCN/mirrors/$C/END_USER_LICENCE_AGREEMENT.txt"
+echo "a78acc73de9909efb879800d4daa4640c4aaa55cd751238a133954aba15e4285  $D/libmali-END_USER_LICENCE_AGREEMENT.txt" | sha256sum -c -
 # glibc 2.41 refuses to load a library that asks for an executable stack:
 # clear PF_X in its PT_GNU_STACK header (the code does not need it)
 python3 - "$P$L/mali/libmali.so" <<'EOF'
