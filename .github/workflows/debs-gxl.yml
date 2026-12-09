@@ -16,7 +16,7 @@ permissions:
 
 env:
   # video: amports/amvdec, video_ucode.bin embedded in firmware.ko (UCODE=)
-  AMVDEC_COMMIT: 2179aa8a4a39313b0ba0e20b964c392b6af2d977
+  AMVDEC_COMMIT: eccde211577a993b06b272807562e3f561c025e1
   UCODE_URL: https://raw.githubusercontent.com/CoreELEC/media_modules-aml/59a6526d4de7b005759dad4fa181456b4916cd82/firmware/video_ucode.bin
   UCODE_SHA256: 9d87cea2b474a00dc2cd42cc7dd32af4b0cd5b0144ed7b444a295afc1359a501
   MALI_COMMIT: c045fb37ff072f8980efaf1a82ebf5a57f590c51
