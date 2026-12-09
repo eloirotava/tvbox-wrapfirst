@@ -1,0 +1,37 @@
+From: tvbox-wrapfirst
+Subject: [PATCH] drm/meson: offer XRGB8888/XBGR8888 on Meson8/8b/8m2
+
+The Meson8 OSD has no OSD_REPLACE_EN (on a Meson8b the bit does not latch),
+so the X formats were left out. Then GBM/KMS clients find no usable plane:
+Kodi crashes or fails every page flip, RetroArch stops at "Failed to create
+FB", Xorg's modesetting cannot start. Offer them anyway, scanned out like
+ARGB8888/ABGR8888: the X byte the client leaves in the buffer acts as alpha,
+which is right for opaque rendering (X = 0xff).
+
+---
+--- a/drivers/gpu/drm/meson/meson_plane.c
++++ b/drivers/gpu/drm/meson/meson_plane.c
+@@ -476,14 +476,19 @@
+ };
+ 
+ /*
+- * X components (for example in DRM_FORMAT_XRGB8888 and DRM_FORMAT_XBGR8888)
+- * are not supported because these older SoC's are lacking the OSD_REPLACE_EN
+- * bit to replace the X alpha component with a static value, leaving the alpha
+- * component in an undefined state.
++ * These older SoC's are lacking the OSD_REPLACE_EN bit to replace the X alpha
++ * component with a static value (checked on a Meson8b: the bit does not even
++ * latch). X formats (DRM_FORMAT_XRGB8888 and DRM_FORMAT_XBGR8888) are still
++ * offered, because almost every GBM/KMS client (Kodi, RetroArch, Xorg, ...)
++ * needs one: they are scanned out like their A counterparts, so the X byte the
++ * client leaves in the buffer acts as alpha. Clients that keep it at 0xff (the
++ * usual case for opaque rendering) look right.
+  */
+ static const uint32_t supported_drm_formats_m8[] = {
+ 	DRM_FORMAT_ARGB8888,
+ 	DRM_FORMAT_ABGR8888,
++	DRM_FORMAT_XRGB8888,
++	DRM_FORMAT_XBGR8888,
+ 	DRM_FORMAT_RGB888,
+ 	DRM_FORMAT_RGB565,
+ };
